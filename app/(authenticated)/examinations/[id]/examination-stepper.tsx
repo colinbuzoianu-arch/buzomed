@@ -7,6 +7,7 @@ import {
   FileText,
   Gavel,
   HeartPulse,
+  Pencil,
   Printer,
   Stethoscope,
   X,
@@ -28,6 +29,7 @@ import { useExaminationPrefill } from '@/hooks/useExaminationPrefill'
 import { getSectionsForExamType } from '@/lib/examinations/document-templates'
 import { computeSheetChecks } from '@/lib/examinations/sheet-checks'
 import { toastSuccess } from '@/lib/toast'
+import { useAmendMode } from './amend-mode'
 import { calculateBmi, getStr } from './examination-field-components'
 import { AnamnesisStep } from './steps/anamnesis-step'
 import { ClinicalStep } from './steps/clinical-step'
@@ -128,7 +130,6 @@ export interface Labels {
   saveButton: string
   saving: string
   savedToast: string
-  signedNotice: string
   errorMessage: string
   sectionInitialIntake: string
   fieldIntakeRutaProfesionala: string
@@ -227,7 +228,6 @@ interface Props {
   employeeId: string
   examinationTypeCode: string
   locked: boolean
-  signed: boolean
   initialValues: ExaminationFormValues
   defaultIntervalMonths: number
   jobTitle?: string | null
@@ -259,7 +259,6 @@ export function ExaminationStepper({
   employeeId,
   examinationTypeCode,
   locked,
-  signed,
   initialValues,
   defaultIntervalMonths,
   jobTitle,
@@ -281,6 +280,22 @@ export function ExaminationStepper({
   const router = useRouter()
   const searchParams = useSearchParams()
   const [, startTransition] = useTransition()
+
+  // Rectification of an already-signed fișă (see ./amend-mode). null outside
+  // the provider — the sandbox demo reuses this stepper without it.
+  const amend = useAmendMode()
+  const amendSession = amend?.session ?? null
+  const amendMode = amendSession !== null
+  // `locked` from the server says "this record is signed/closed"; while a
+  // rectification is in progress the fields unlock. Everything else that keys
+  // off the signature (the documents panel, the fișă links, the page header)
+  // is decided server-side in page.tsx, not from here.
+  const fieldsLocked = locked && !amendMode
+  // The ordinary live-editing path: autosave, Enter-to-save, the Save button.
+  // A rectification is explicitly NOT autosaved — one correction has to be one
+  // row in the history, not one per step the doctor passes through.
+  const liveEditing = !locked && !amendMode
+  const [amendSaving, setAmendSaving] = useState(false)
 
   const [values, setValues] = useState<ExaminationFormValues>(initialValues)
   const savedValuesRef = useRef<ExaminationFormValues>(initialValues)
@@ -409,71 +424,81 @@ export function ExaminationStepper({
 
   // ─── Save ───────────────────────────────────────────────────────────────
 
+  /**
+   * The field payload, shared by the ordinary PATCH save and the rectification
+   * POST. Both have to send the same shape through the same normalization —
+   * the amend route validates with the very same parser as PATCH, so a second
+   * copy of this would only create a way for the two to disagree.
+   */
+  const buildPayload = useCallback((): Record<string, unknown> => {
+    const numericVitalKeys = ['height', 'weight', 'bpSystolic', 'bpDiastolic', 'pulse'] as const
+    const numericLungKeys = ['fev1', 'fvc', 'ratio'] as const
+
+    function normalizeNumeric(
+      o: Record<string, unknown>,
+      keys: readonly string[]
+    ): Record<string, unknown> {
+      const out: Record<string, unknown> = { ...o }
+      for (const k of keys) {
+        const v = out[k]
+        if (v === '' || v === null || v === undefined) {
+          delete out[k]
+        } else if (typeof v === 'string') {
+          const n = parseFloat(v)
+          if (!Number.isNaN(n)) out[k] = n
+        }
+      }
+      return out
+    }
+
+    const bmi = calculateBmi(values.vitalSigns)
+
+    // Append AI pre-fill audit tag to notes on first save after applying
+    const notesValue = prefillApplied
+      ? [values.notes, '[AI pre-fill aplicat]'].filter(Boolean).join('\n')
+      : values.notes
+
+    return {
+      anamnesis: values.anamnesis,
+      vitalSigns: {
+        ...normalizeNumeric(values.vitalSigns, numericVitalKeys),
+        ...(bmi ? { bmi: parseFloat(bmi) } : {}),
+      },
+      visionTest: values.visionTest,
+      hearingTest: values.hearingTest,
+      lungFunction: normalizeNumeric(values.lungFunction, numericLungKeys),
+      additionalTests: values.additionalTests,
+      maternityRisk: values.maternityRisk,
+      clinicalExam: values.clinicalExam,
+      diagnoses: values.diagnoses,
+      clinicalFindings: values.clinicalFindings,
+      recommendations: values.recommendations,
+      notes: notesValue,
+      verdict: values.verdict ?? null,
+      verdictConditions: values.verdictConditions,
+      // Employer requirements the doctor chose to print on the fișă; empty
+      // string means "not on the fișă" → stored as null.
+      employerRequirementsOnFisa: values.employerRequirementsOnFisa || null,
+      inaptTemporarUntil: values.inaptTemporarUntil || null,
+      nextExaminationDueDate: values.nextExaminationDueDate || null,
+      examinedAt: values.examinedAt || null,
+    }
+  }, [prefillApplied, values])
+
   const handleSave = useCallback(
     async (options?: { silent?: boolean }) => {
-      if (locked) return
+      // A signed record is never PATCHed — a correction goes through
+      // handleAmendSave, which carries a reason and writes the history.
+      if (locked || amendMode) return false
       setSaving(true)
       setError(null)
       setSavedAt(null)
-
-      const numericVitalKeys = ['height', 'weight', 'bpSystolic', 'bpDiastolic', 'pulse'] as const
-      const numericLungKeys = ['fev1', 'fvc', 'ratio'] as const
-
-      function normalizeNumeric(
-        o: Record<string, unknown>,
-        keys: readonly string[]
-      ): Record<string, unknown> {
-        const out: Record<string, unknown> = { ...o }
-        for (const k of keys) {
-          const v = out[k]
-          if (v === '' || v === null || v === undefined) {
-            delete out[k]
-          } else if (typeof v === 'string') {
-            const n = parseFloat(v)
-            if (!Number.isNaN(n)) out[k] = n
-          }
-        }
-        return out
-      }
-
-      const bmi = calculateBmi(values.vitalSigns)
-
-      // Append AI pre-fill audit tag to notes on first save after applying
-      const notesValue = prefillApplied
-        ? [values.notes, '[AI pre-fill aplicat]'].filter(Boolean).join('\n')
-        : values.notes
-
-      const payload: Record<string, unknown> = {
-        anamnesis: values.anamnesis,
-        vitalSigns: {
-          ...normalizeNumeric(values.vitalSigns, numericVitalKeys),
-          ...(bmi ? { bmi: parseFloat(bmi) } : {}),
-        },
-        visionTest: values.visionTest,
-        hearingTest: values.hearingTest,
-        lungFunction: normalizeNumeric(values.lungFunction, numericLungKeys),
-        additionalTests: values.additionalTests,
-        maternityRisk: values.maternityRisk,
-        clinicalExam: values.clinicalExam,
-        diagnoses: values.diagnoses,
-        clinicalFindings: values.clinicalFindings,
-        recommendations: values.recommendations,
-        notes: notesValue,
-        verdict: values.verdict ?? null,
-        verdictConditions: values.verdictConditions,
-        // Employer requirements the doctor chose to print on the fișă; empty
-        // string means "not on the fișă" → stored as null.
-        employerRequirementsOnFisa: values.employerRequirementsOnFisa || null,
-        inaptTemporarUntil: values.inaptTemporarUntil || null,
-        nextExaminationDueDate: values.nextExaminationDueDate || null,
-        examinedAt: values.examinedAt || null,
-      }
 
       try {
         const response = await fetch(`/api/examinations/${examinationId}`, {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
+          body: JSON.stringify(buildPayload()),
         })
         const data = await response.json().catch(() => ({}))
         if (!response.ok) {
@@ -498,8 +523,62 @@ export function ExaminationStepper({
         setSaving(false)
       }
     },
-    [examinationId, labels, locked, prefillApplied, router, values]
+    [amendMode, buildPayload, examinationId, labels, locked, prefillApplied, router, values]
   )
+
+  /**
+   * Commit a rectification: ONE request for the whole correction, whatever
+   * steps the practitioner touched. On success we leave rectification mode and
+   * refresh, so the badge, the history section and the re-locked fields all
+   * come from the server rather than from optimistic local state.
+   */
+  const handleAmendSave = useCallback(async () => {
+    if (!amend || !amendSession) return
+    setAmendSaving(true)
+    setError(null)
+    try {
+      const response = await fetch(`/api/examinations/${examinationId}/amend`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          reasonCode: amendSession.reasonCode,
+          reasonText: amendSession.reasonText,
+          changes: buildPayload(),
+        }),
+      })
+      const data = await response.json().catch(() => ({}))
+      if (!response.ok) {
+        const issues = (data.issues as string[] | undefined)?.join('; ')
+        setError(issues || data.message || data.error || amend.labels.error)
+        return
+      }
+      // The server may have recomputed the next-examination date from the new
+      // verdict (see planAmendedRecall). Adopt its answer rather than leaving
+      // the form showing the superseded one — router.refresh() re-renders the
+      // page but does not reset this component's own form state.
+      const committed: ExaminationFormValues = {
+        ...values,
+        nextExaminationDueDate:
+          typeof data.nextExaminationDueDate === 'string'
+            ? data.nextExaminationDueDate
+            : data.nextExaminationDueDate === null
+              ? ''
+              : values.nextExaminationDueDate,
+      }
+      setValues(committed)
+      savedValuesRef.current = committed
+      toastSuccess(amend.labels.savedToast)
+      amend.exit()
+      startTransition(() => {
+        router.refresh()
+      })
+    } catch (err) {
+      console.error('Amend failed', err)
+      setError(amend.labels.error)
+    } finally {
+      setAmendSaving(false)
+    }
+  }, [amend, amendSession, buildPayload, examinationId, router, values])
 
   useEffect(() => {
     if (!savedAt) return
@@ -513,7 +592,10 @@ export function ExaminationStepper({
 
   // "Vezi foaia": save first if dirty, then open the filled clinical sheet.
   const handleViewSheet = useCallback(async () => {
-    if (!locked && isDirty) {
+    // In rectification mode the sheet is opened WITHOUT saving: a correction is
+    // committed in one deliberate step, never as a side effect of looking at
+    // the sheet. The doctor sees the last committed values there.
+    if (liveEditing && isDirty) {
       const ok = await handleSave({ silent: true })
       if (!ok) return // save failed — error already shown, don't open
     }
@@ -521,7 +603,7 @@ export function ExaminationStepper({
       `/api/examinations/${examinationId}/documents/${clinicalSheetDocKey}`,
       '_blank'
     )
-  }, [locked, isDirty, handleSave, examinationId, clinicalSheetDocKey])
+  }, [liveEditing, isDirty, handleSave, examinationId, clinicalSheetDocKey])
 
   // ─── Step navigation (auto-saves dirty changes before switching) ──────────
 
@@ -529,7 +611,8 @@ export function ExaminationStepper({
     async (index: number) => {
       const clamped = Math.max(0, Math.min(STEP_COUNT - 1, index))
       if (clamped === activeStep) return
-      if (!locked && isDirty) {
+      // No autosave while rectifying — see handleAmendSave.
+      if (liveEditing && isDirty) {
         await handleSave({ silent: true })
       }
       setActiveStep(clamped)
@@ -537,7 +620,7 @@ export function ExaminationStepper({
       params.set('step', String(clamped))
       router.replace(`?${params.toString()}`, { scroll: false })
     },
-    [activeStep, handleSave, isDirty, locked, router, searchParams]
+    [activeStep, handleSave, isDirty, liveEditing, router, searchParams]
   )
 
   // Jump from a pre-sign-checklist row to the field it names: switch to its
@@ -572,13 +655,27 @@ export function ExaminationStepper({
         void goToStep(activeStep + 1)
       } else if (['1', '2', '3', '4'].includes(e.key)) {
         void goToStep(Number(e.key) - 1)
-      } else if (e.key === 'Enter' && !locked) {
+      } else if (e.key === 'Enter' && liveEditing) {
         void handleSave()
       }
     }
     window.addEventListener('keydown', handler)
     return () => window.removeEventListener('keydown', handler)
-  }, [activeStep, goToStep, handleSave, locked])
+  }, [activeStep, goToStep, handleSave, liveEditing])
+
+  // Unsaved-correction guard. A rectification is only sent on „Salvează
+  // corecturile", so closing the tab or following a link mid-correction loses
+  // the whole thing — the browser prompt is the only warning available for a
+  // hard navigation.
+  useEffect(() => {
+    if (!amendMode || !isDirty) return
+    function onBeforeUnload(e: BeforeUnloadEvent) {
+      e.preventDefault()
+      e.returnValue = ''
+    }
+    window.addEventListener('beforeunload', onBeforeUnload)
+    return () => window.removeEventListener('beforeunload', onBeforeUnload)
+  }, [amendMode, isDirty])
 
   // ─── Step completion (informational only — steps are never gated) ─────────
 
@@ -603,7 +700,9 @@ export function ExaminationStepper({
     ? ((values.clinicalExam as Record<string, unknown>).dismissedChecks as string[])
     : []
 
-  const preSignChecklist = isPeriodic ? (
+  // Hidden while rectifying: the pre-SIGN checklist asks whether the document
+  // is ready to be issued, and this one already has been.
+  const preSignChecklist = isPeriodic && !amendMode ? (
     <PreSignChecklist
       checks={computeSheetChecks({
         clinicalExam: values.clinicalExam,
@@ -621,7 +720,7 @@ export function ExaminationStepper({
         birthDatePresent: dosarIdentity ? dosarIdentity.dataNasterii !== '' : undefined,
       })}
       dismissedIds={dismissedChecks}
-      locked={locked}
+      locked={fieldsLocked}
       sheetName={labels.sheetName}
       showNextDateInfo={values.nextExaminationDueDate.trim() === ''}
       employeeEditHref={employeeEditHref}
@@ -647,7 +746,52 @@ export function ExaminationStepper({
   ) : null
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-[200px_minmax(0,1fr)_260px] gap-6 items-start">
+    <>
+      {/* Rectification banner. Sticky at the top of the page for the whole
+          correction: the fields of a signed fișă are unlocked, which looks
+          exactly like ordinary editing, so what makes this different (and under
+          which reason) has to stay on screen the entire time. */}
+      {amendMode && amend && amendSession && (
+        <div className="sticky top-0 z-30 -mt-2 mb-4 rounded-md border border-amber-300 bg-amber-50 px-4 py-3 shadow-sm dark:border-amber-800 dark:bg-amber-950">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="min-w-0 text-sm text-amber-900 dark:text-amber-100">
+              <p className="font-semibold">
+                {amend.labels.bannerTitle.replace('{date}', amend.signedAtLabel)}
+              </p>
+              <p className="text-xs text-amber-900/80 dark:text-amber-100/80">
+                {amend.labels.bannerReason.replace('{reason}', amendSession.reasonLabel)}
+                {amendSession.reasonText ? ` — ${amendSession.reasonText}` : ''}
+              </p>
+              {isDirty && (
+                <p className="mt-0.5 text-xs text-amber-900/70 dark:text-amber-100/70">
+                  {amend.labels.unsavedWarning}
+                </p>
+              )}
+            </div>
+            <div className="flex shrink-0 items-center gap-2">
+              <Button type="button" onClick={() => void handleAmendSave()} disabled={amendSaving}>
+                {amendSaving ? amend.labels.saving : amend.labels.save}
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                disabled={amendSaving}
+                onClick={() => {
+                  // Discard: back to the values the server last gave us, with
+                  // no request at all. The fișă is untouched.
+                  setValues(savedValuesRef.current)
+                  setError(null)
+                  amend.exit()
+                }}
+              >
+                {amend.labels.exit}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 lg:grid-cols-[200px_minmax(0,1fr)_260px] gap-6 items-start">
       {/* Mobile: horizontal scrollable pill bar */}
       <nav className="flex lg:hidden gap-2 overflow-x-auto pb-1 -mx-1 px-1">
         {steps.map((step, i) => (
@@ -731,17 +875,11 @@ export function ExaminationStepper({
             )}
           </div>
         )}
-        {signed && (
-          <div className="border border-green-300 bg-green-50 text-green-900 rounded-md px-4 py-3 text-sm">
-            {labels.signedNotice}
-          </div>
-        )}
-
         {activeStep === 0 && (
           <AnamnesisStep
             values={values}
             updateJson={updateJson}
-            locked={locked}
+            locked={fieldsLocked}
             labels={labels}
             sections={sections}
             isHighlighted={isHighlighted}
@@ -759,7 +897,7 @@ export function ExaminationStepper({
           <ClinicalStep
             values={values}
             updateJson={updateJson}
-            locked={locked}
+            locked={fieldsLocked}
             labels={labels}
             sections={sections}
             hazardHintLabels={hazardHintLabels}
@@ -771,7 +909,7 @@ export function ExaminationStepper({
             values={values}
             updateJson={updateJson}
             updateTop={updateTop}
-            locked={locked}
+            locked={fieldsLocked}
             labels={labels}
             sections={sections}
             hazardHintLabels={hazardHintLabels}
@@ -782,7 +920,7 @@ export function ExaminationStepper({
           <VerdictStep
             values={values}
             updateTop={updateTop}
-            locked={locked}
+            locked={fieldsLocked}
             labels={labels}
             sections={sections}
             examinationTypeCode={examinationTypeCode}
@@ -802,7 +940,7 @@ export function ExaminationStepper({
           </div>
         )}
 
-        {!locked && (
+        {(liveEditing || amendMode) && (
           <div className="flex items-center justify-between gap-3 sticky bottom-4 bg-background border rounded-md p-3 shadow-sm">
             <Button
               type="button"
@@ -825,9 +963,19 @@ export function ExaminationStepper({
                   {labels.viewSheet}
                 </Button>
               )}
-              <Button type="button" onClick={() => void handleSave()} disabled={saving}>
-                {saving ? labels.saving : labels.saveButton}
-              </Button>
+              {/* In rectification mode the one commit point is the banner's
+                  „Salvează corecturile" — a second Save here would look like
+                  the ordinary per-step save it deliberately is not. */}
+              {amendMode ? (
+                <Button type="button" onClick={() => void handleAmendSave()} disabled={amendSaving}>
+                  <Pencil className="h-4 w-4" />
+                  {amendSaving ? amend?.labels.saving : amend?.labels.save}
+                </Button>
+              ) : (
+                <Button type="button" onClick={() => void handleSave()} disabled={saving}>
+                  {saving ? labels.saving : labels.saveButton}
+                </Button>
+              )}
             </div>
             <Button
               type="button"
@@ -841,7 +989,7 @@ export function ExaminationStepper({
         )}
 
         {/* When locked/signed there's no editing bar — still offer the sheet. */}
-        {locked && isPeriodic && (
+        {fieldsLocked && isPeriodic && (
           <div className="flex justify-end sticky bottom-4 bg-background border rounded-md p-3 shadow-sm">
             <Button type="button" variant="outline" onClick={() => void handleViewSheet()}>
               <FileText className="h-4 w-4" />
@@ -867,6 +1015,7 @@ export function ExaminationStepper({
           <ExaminationHistorySummary currentExaminationId={examinationId} employeeId={employeeId} />
         )}
       </aside>
-    </div>
+      </div>
+    </>
   )
 }

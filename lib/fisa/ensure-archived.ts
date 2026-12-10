@@ -32,6 +32,14 @@ export interface EnsureArchivedFisaResult {
  * The caller resolves the CNP to print (decrypting requires the acting user's
  * PII permission, which this function can't see) and must have already checked
  * that the examination is signed.
+ *
+ * Versioning: "already exists" means a NON-deleted generated fișă. When an
+ * examination is rectified, POST /amend soft-deletes the archived copy (see
+ * that route) precisely so this function stops returning it; the next call
+ * renders the corrected document and files it as version N+1, pointing at the
+ * copy it replaces. The old row and its Storage object stay: it is the copy
+ * the worker was actually handed, and the archive has to show that both
+ * existed.
  */
 export async function ensureArchivedFisa(
   examination: ExaminationForFisaPdf,
@@ -59,6 +67,21 @@ export async function ensureArchivedFisa(
       created: false,
     }
   }
+
+  // The newest copy ever filed for this examination, soft-deleted ones
+  // INCLUDED, so a post-rectification render continues the version series
+  // instead of restarting at 1 and claiming to be the first copy issued.
+  const superseded = await prisma.document.findFirst({
+    where: {
+      tenantId,
+      entityType: 'examination',
+      entityId: examination.id,
+      documentType: 'fisa_aptitudine',
+      isGenerated: true,
+    },
+    orderBy: [{ version: 'desc' }, { createdAt: 'desc' }],
+    select: { id: true, version: true },
+  })
 
   const data = buildFisaPdfData(examination, cnpValue)
 
@@ -104,6 +127,10 @@ export async function ensureArchivedFisa(
       fileSizeBytes: BigInt(buffer.byteLength),
       isGenerated: true,
       isOfficial: true,
+      version: (superseded?.version ?? 0) + 1,
+      ...(superseded
+        ? { replacesDocument: { connect: { id: superseded.id } } }
+        : {}),
       issuedAt: examination.signedAt,
       signedBy: { connect: { id: actorUserId } },
     },

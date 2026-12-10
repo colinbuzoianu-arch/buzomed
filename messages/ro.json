@@ -1179,7 +1179,6 @@
       "saveButton": "Salvează",
       "saving": "Se salvează…",
       "savedToast": "✓ Salvat",
-      "signedNotice": "Această examinare a fost semnată și este blocată. Pentru corecții, anulează și creează una nouă.",
       "hazardHintHearing": "Risc: expunere la zgomot",
       "hazardHintLung": "Risc: praf / noxe chimice",
       "hazardHintAdditional": "Risc: noxe chimice sau biologice",
@@ -1353,7 +1352,8 @@
       "revokedAtLabel": "Retrasă la",
       "revokedByLabel": "Retrasă de",
       "revocationReasonLabel": "Motivul retragerii",
-      "supersededByLabel": "Înlocuită de fișa nr."
+      "supersededByLabel": "Înlocuită de fișa nr.",
+      "amendedNote": "Rectificată la"
     },
     "exportCsv": "Exportă CSV",
     "filters": {
@@ -1451,6 +1451,52 @@
       "badge": "Retrasă",
       "revokedNoticeTitle": "Fișă retrasă",
       "recallsCancelled": "Scadențe anulate automat: {count}"
+    },
+    "amend": {
+      "button": "Corectează fișa",
+      "badge": "Rectificată",
+      "lastAmended": "Ultima corectură",
+      "dialogTitle": "Corectezi o fișă deja semnată",
+      "dialogIntro": "Fișa își păstrează numărul și data semnării. Modificările se salvează în istoric împreună cu motivul, iar fișa apare de acum ca „rectificată\" în aplicație, pe document și în portalul HR.",
+      "dialogRevokeHint": "Dacă verdictul e greșit de fond și lucrătorul a predat deja fișa angajatorului, corectura nu e soluția potrivită: retrage fișa și fă o examinare nouă.",
+      "dialogRevokeLink": "Mergi la „Retrage fișa”",
+      "reasonLabel": "Motivul corecturii",
+      "reasonRequired": "Alege un motiv pentru a continua.",
+      "detailsLabel": "Detalii",
+      "detailsRequired": "Obligatoriu pentru „Altul”: minimum 5 caractere.",
+      "detailsTooShort": "Detaliile trebuie să aibă cel puțin 5 caractere.",
+      "continue": "Continuă la editare",
+      "cancel": "Renunță",
+      "reasons": {
+        "typo": "Eroare de redactare",
+        "employee_data_updated": "Date angajat / loc de muncă actualizate",
+        "late_results": "Rezultate investigații primite ulterior",
+        "employer_request": "Solicitare angajator",
+        "other": "Altul (specificați)"
+      },
+      "reasonPlaceholders": {
+        "typo": "Ex: numele locului de muncă era scris greșit.",
+        "employee_data_updated": "Ex: funcția angajatului s-a schimbat între examinare și emiterea fișei.",
+        "late_results": "Ex: spirometria a venit a doua zi și modifică recomandările.",
+        "employer_request": "Ex: angajatorul a cerut menționarea unei condiții suplimentare.",
+        "other": "Descrieți corectura (minimum 5 caractere)."
+      },
+      "bannerTitle": "Mod corectură — fișă semnată pe {date}",
+      "bannerReason": "Motiv: {reason}",
+      "save": "Salvează corecturile",
+      "saving": "Se salvează…",
+      "exit": "Anulează",
+      "savedToast": "Fișa a fost rectificată",
+      "error": "Corectura nu a putut fi salvată. Încearcă din nou.",
+      "unsavedWarning": "Ai modificări nesalvate — folosește „Salvează corecturile”.",
+      "historyTitle": "Istoric corecturi",
+      "historyCount": "{count}",
+      "historyBy": "de",
+      "historyReason": "Motiv",
+      "historyChangedFields": "Câmpuri modificate",
+      "historyEmpty": "Nicio corectură.",
+      "historyShow": "Arată",
+      "historyHide": "Ascunde"
     }
   },
   "documents": {
@@ -2144,6 +2190,8 @@
     "emptyAll": "Nu există încă fișe semnate pentru companiile dvs.",
     "tooManyForZip": "Prea multe pentru un singur ZIP (max {max}). Restrângeți filtrul.",
     "downloading": "Se pregătește descărcarea…",
-    "downloadError": "Descărcarea nu a reușit. Încercați din nou."
+    "downloadError": "Descărcarea nu a reușit. Încercați din nou.",
+    "amended": "Rectificată",
+    "amendedOn": "Rectificată la {date}"
   }
 }

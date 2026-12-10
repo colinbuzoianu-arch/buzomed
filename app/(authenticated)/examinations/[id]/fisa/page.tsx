@@ -412,6 +412,17 @@ export default async function FisaPage({ params }: PageProps) {
                 </>
               )}
             </div>
+            {/* Rectification mention. Small, under the signature, and NEVER in
+                place of the signing date: the signature was given when it was
+                given, and a reader comparing this copy with an earlier printout
+                has to be able to see that the document was corrected after it
+                was issued. */}
+            {examination.amendedAt && (
+              <div className="fisa-signature-meta">
+                {t('examinations.fisa.amendedNote')}{' '}
+                {formatDate(examination.amendedAt, 'medium', 'ro')}
+              </div>
+            )}
           </div>
         </footer>
       </article>

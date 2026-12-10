@@ -40,11 +40,14 @@ export function FormSection({
   title,
   hazardHint,
   sheetRef,
+  /** Optional control rendered at the right of the heading row. */
+  action,
   children,
 }: {
   title: string
   hazardHint?: string
   sheetRef?: SheetRef
+  action?: React.ReactNode
   children: React.ReactNode
 }) {
   return (
@@ -60,6 +63,7 @@ export function FormSection({
             ⚑ {hazardHint}
           </span>
         )}
+        {action && <div className="ml-auto">{action}</div>}
       </div>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">{children}</div>
     </section>

@@ -279,6 +279,8 @@ export interface FisaPdfProps {
   practitionerTitle: string | null
   practitionerCode: string | null
   isDraft: boolean
+  /** Set when the fișă has been rectified after signing; see fisa-pdf-data. */
+  amendedAt: string | null
   // Withdrawal. When isRevoked, the PDF must not be mistakable for a valid
   // certificate — see the watermark and notice block in the render below.
   isRevoked: boolean
@@ -566,6 +568,13 @@ export function FisaPdfDocument(props: FisaPdfProps) {
               <Text style={{ fontSize: 8, color: '#0f1e3f', textAlign: 'center' }}>
                 {props.signedAt ?? '—'}
               </Text>
+              {/* Rectification mention — under the signing date, not instead
+                  of it. The date above is still the date of signature. */}
+              {props.amendedAt && (
+                <Text style={{ fontSize: 7, color: '#92400e', textAlign: 'center', marginTop: 2 }}>
+                  Rectificată la {props.amendedAt}
+                </Text>
+              )}
             </View>
           </View>
 

@@ -1179,7 +1179,6 @@
       "saveButton": "Save",
       "saving": "Saving…",
       "savedToast": "✓ Saved",
-      "signedNotice": "This examination is signed and locked. Cancel and create a new one for corrections.",
       "hazardHintHearing": "Hazard: noise exposure",
       "hazardHintLung": "Hazard: dust / chemical exposure",
       "hazardHintAdditional": "Hazard: chemical or biological exposure",
@@ -1353,7 +1352,8 @@
       "revokedAtLabel": "Withdrawn at",
       "revokedByLabel": "Withdrawn by",
       "revocationReasonLabel": "Reason for withdrawal",
-      "supersededByLabel": "Superseded by certificate no."
+      "supersededByLabel": "Superseded by certificate no.",
+      "amendedNote": "Rectified on"
     },
     "exportCsv": "Export CSV",
     "filters": {
@@ -1451,6 +1451,52 @@
       "badge": "Withdrawn",
       "revokedNoticeTitle": "Certificate withdrawn",
       "recallsCancelled": "Recalls cancelled automatically: {count}"
+    },
+    "amend": {
+      "button": "Correct certificate",
+      "badge": "Rectified",
+      "lastAmended": "Last correction",
+      "dialogTitle": "You are correcting an already-signed certificate",
+      "dialogIntro": "The certificate keeps its number and its signing date. Changes are saved to the history together with the reason, and the certificate is shown as \"rectified\" in the app, on the document and in the HR portal.",
+      "dialogRevokeHint": "If the verdict itself is wrong and the worker has already handed the certificate to their employer, a correction is the wrong tool: withdraw the certificate and run a new examination.",
+      "dialogRevokeLink": "Go to \"Withdraw certificate\"",
+      "reasonLabel": "Reason for the correction",
+      "reasonRequired": "Pick a reason to continue.",
+      "detailsLabel": "Details",
+      "detailsRequired": "Required for \"Other\": at least 5 characters.",
+      "detailsTooShort": "The details must be at least 5 characters.",
+      "continue": "Continue to editing",
+      "cancel": "Cancel",
+      "reasons": {
+        "typo": "Clerical error",
+        "employee_data_updated": "Employee / workplace data updated",
+        "late_results": "Test results received afterwards",
+        "employer_request": "Employer request",
+        "other": "Other (please specify)"
+      },
+      "reasonPlaceholders": {
+        "typo": "E.g. the workplace name was misspelled.",
+        "employee_data_updated": "E.g. the employee's job title changed between the exam and issuing.",
+        "late_results": "E.g. spirometry arrived the next day and changes the recommendations.",
+        "employer_request": "E.g. the employer asked for an extra condition to be stated.",
+        "other": "Describe the correction (at least 5 characters)."
+      },
+      "bannerTitle": "Correction mode — certificate signed on {date}",
+      "bannerReason": "Reason: {reason}",
+      "save": "Save corrections",
+      "saving": "Saving…",
+      "exit": "Cancel",
+      "savedToast": "The certificate has been rectified",
+      "error": "The correction could not be saved. Please try again.",
+      "unsavedWarning": "You have unsaved changes — use \"Save corrections\".",
+      "historyTitle": "Correction history",
+      "historyCount": "{count}",
+      "historyBy": "by",
+      "historyReason": "Reason",
+      "historyChangedFields": "Changed fields",
+      "historyEmpty": "No corrections.",
+      "historyShow": "Show",
+      "historyHide": "Hide"
     }
   },
   "documents": {
@@ -2144,6 +2190,8 @@
     "emptyAll": "No signed certificates for your companies yet.",
     "tooManyForZip": "Too many for a single ZIP (max {max}). Narrow the filter.",
     "downloading": "Preparing download…",
-    "downloadError": "Download failed. Please try again."
+    "downloadError": "Download failed. Please try again.",
+    "amended": "Rectified",
+    "amendedOn": "Rectified on {date}"
   }
 }

@@ -256,7 +256,6 @@ function ExaminationDetailInner() {
         employeeId={exam.employeeId}
         examinationTypeCode={exam.examinationTypeCode}
         locked={isLocked}
-        signed={isSigned}
         prefillEnabled={false}
         maternityRiskLabels={{}}
         initialValues={initialValues}

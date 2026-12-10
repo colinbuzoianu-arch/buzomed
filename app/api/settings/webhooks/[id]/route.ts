@@ -1,18 +1,10 @@
 import { type NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { getApiUser } from '@/lib/auth'
-import type { WebhookEvent } from '@/lib/webhooks/events'
+import { type WebhookEvent, WEBHOOK_EVENTS } from '@/lib/webhooks/events'
 import { asObject, optionalString } from '@/lib/validation'
 
-const VALID_EVENTS: WebhookEvent[] = [
-  'examination.signed',
-  'examination.scheduled',
-  'examination.completed',
-  'examination.revoked',
-  'recall.due_soon',
-  'employee.created',
-  'employee.updated',
-]
+const VALID_EVENTS = WEBHOOK_EVENTS
 
 interface RouteContext {
   params: Promise<{ id: string }>
