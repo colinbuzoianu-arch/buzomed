@@ -32,6 +32,8 @@ export interface FiseLabels {
   }
   revoked: string
   revokedOn: string
+  amended: string
+  amendedOn: string
   replacedBy: string
   employerRequirements: string
   download: string
@@ -369,6 +371,23 @@ export function FiseClient({ rows, companies, newSince, locale, labels, initialS
                                   {fill(labels.replacedBy, { number: r.replacementNumber })}
                                 </div>
                               )}
+                            </div>
+                          )}
+                          {/* A rectified fișă is still valid — so this badge
+                              is informational, not a warning: it tells HR that
+                              a copy downloaded earlier may be out of date. */}
+                          {r.isAmended && !r.isRevoked && (
+                            <div className="mt-0.5">
+                              <span
+                                className="inline-flex items-center rounded-full bg-amber-50 text-amber-800 px-2 py-0.5 text-[11px] font-medium"
+                                title={
+                                  r.amendedAt
+                                    ? fill(labels.amendedOn, { date: fmtDate(r.amendedAt) })
+                                    : undefined
+                                }
+                              >
+                                {labels.amended}
+                              </span>
                             </div>
                           )}
                         </td>

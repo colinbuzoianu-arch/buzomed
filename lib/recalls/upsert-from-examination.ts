@@ -239,6 +239,40 @@ export async function cancelRecallsFromRevokedExamination(
     examinationNumber: string
   }
 ): Promise<number> {
+  return cancelRecallsFromExamination(client, {
+    examinationId: params.examinationId,
+    tenantId: params.tenantId,
+    note: `Anulat automat — fișa ${params.examinationNumber} a fost retrasă.`,
+  })
+}
+
+/**
+ * Cancel the non-terminal Recall rows derived from an examination, appending
+ * `note` (timestamped) to each recall's own notes.
+ *
+ * The shared body behind cancelRecallsFromRevokedExamination and the
+ * rectification path. Rectification needs it for the same reason withdrawal
+ * does, with a different cause: when a correction changes the verdict from
+ * `apt` to `inapt`, the schedule the original verdict established no longer
+ * follows from the document. upsertRecallFromExamination cannot do this on its
+ * own — for an `inapt` verdict it returns early WITHOUT touching the recall
+ * this examination itself created (supersedePriorRecalls deliberately never
+ * closes a recall whose createdFromExaminationId is the signing examination),
+ * so an apt→inapt correction would otherwise leave a pending recall driving
+ * notifications off a verdict that no longer exists.
+ *
+ * Terminal recalls (completed/cancelled) are left alone: they describe things
+ * that actually happened.
+ */
+export async function cancelRecallsFromExamination(
+  client: PrismaClient | Prisma.TransactionClient,
+  params: {
+    examinationId: string
+    tenantId: string
+    /** Human-readable cause, appended to each recall's notes. */
+    note: string
+  }
+): Promise<number> {
   const affected = await client.recall.findMany({
     where: {
       tenantId: params.tenantId,
@@ -252,7 +286,7 @@ export async function cancelRecallsFromRevokedExamination(
   if (affected.length === 0) return 0
 
   const stamp = new Date().toISOString()
-  const note = `[${stamp}] Anulat automat — fișa ${params.examinationNumber} a fost retrasă.`
+  const note = `[${stamp}] ${params.note}`
 
   // Updated one at a time because each row's note is appended to its own
   // existing text; there is no single `data` payload that fits all rows.

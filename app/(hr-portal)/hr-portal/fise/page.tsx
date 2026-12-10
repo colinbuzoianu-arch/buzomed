@@ -37,8 +37,28 @@ export default async function HrFisePage({
       select: FISE_LIST_SELECT,
       orderBy: [{ examinedAt: 'desc' }, { completedAt: 'desc' }, { createdAt: 'desc' }],
     }),
+    // "New since your last visit" counts a fișă as new when EITHER its
+    // signature or its last rectification is newer than the last visit —
+    // i.e. max(signedAt, amendedAt) > lastSeen. A corrected fișă is a
+    // document HR has to download again, so leaving it out of this count
+    // would quietly leave them holding a superseded copy.
     user.lastSeenFiseAt
-      ? prisma.examination.count({ where: { ...where, signedAt: { gt: user.lastSeenFiseAt } } })
+      ? prisma.examination.count({
+          // Nested in AND rather than spread, because buildFiseWhere already
+          // uses top-level OR/AND for its own filters and spreading would
+          // silently replace one of them.
+          where: {
+            AND: [
+              where,
+              {
+                OR: [
+                  { signedAt: { gt: user.lastSeenFiseAt } },
+                  { amendedAt: { gt: user.lastSeenFiseAt } },
+                ],
+              },
+            ],
+          },
+        })
       : prisma.examination.count({ where }),
   ])
 

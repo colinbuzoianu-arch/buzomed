@@ -226,6 +226,9 @@ enum AuditAction {
   print
   sign
   revoke
+  // A signed fișă rectified in place: same number, same signing date, with
+  // the old and new values kept in examination_amendments.
+  amend
   login
   logout
   export
@@ -308,6 +311,7 @@ model Tenant {
   vaccinations        Vaccination[]
   medicalEvents       MedicalEvent[]
   recalls             Recall[]
+  examinationAmendments ExaminationAmendment[]
   auditLogEntries     AuditLogEntry[]
   employeeWorkplaceAssignments EmployeeWorkplaceAssignment[]
   platformInvoices    PlatformInvoice[]
@@ -402,6 +406,8 @@ model User {
   examinationsAsPractitioner      Examination[]                 @relation("ExaminationPractitioner")
   examinationsSigned              Examination[]                 @relation("ExaminationSigner")
   examinationsRevoked             Examination[]                 @relation("ExaminationRevoker")
+  examinationsAmended             Examination[]                 @relation("ExaminationAmender")
+  examinationAmendments           ExaminationAmendment[]
   vaccinationsAdministered        Vaccination[]
   medicalEventsHandled            MedicalEvent[]
   workplacesCreated               Workplace[]
@@ -1124,6 +1130,18 @@ model Examination {
   revocationReason            String?                   @map("revocation_reason")
   supersededByExaminationId   String?                   @map("superseded_by_examination_id") @db.Uuid
 
+  // Rectification (rectificare). The middle ground between "immutable" and
+  // "withdraw and re-examine": the fișă keeps its number AND its signing date,
+  // but a practitioner can correct the data on it. Every correction is
+  // motivated, records the old and new value of each changed field
+  // (ExaminationAmendment below), and marks the fișă as rectificată wherever
+  // it is shown or printed. signedAt / signedByUserId are never touched — the
+  // signature is still the signature that was given, on the day it was given.
+  // Use revocation instead when the verdict itself is wrong on the merits.
+  amendedAt                   DateTime?                 @map("amended_at") @db.Timestamptz
+  amendedByUserId             String?                   @map("amended_by_user_id") @db.Uuid
+  amendmentCount              Int                       @default(0) @map("amendment_count")
+
   createdAt                   DateTime                  @default(now()) @map("created_at") @db.Timestamptz
   updatedAt                   DateTime                  @updatedAt @map("updated_at") @db.Timestamptz
   deletedAt                   DateTime?                 @map("deleted_at") @db.Timestamptz
@@ -1136,6 +1154,8 @@ model Examination {
   location                    Location            @relation(fields: [locationId], references: [id])
   signedBy                    User?               @relation("ExaminationSigner", fields: [signedByUserId], references: [id])
   revokedBy                   User?               @relation("ExaminationRevoker", fields: [revokedByUserId], references: [id])
+  amendedBy                   User?               @relation("ExaminationAmender", fields: [amendedByUserId], references: [id])
+  amendments                  ExaminationAmendment[]
   supersededBy                Examination?        @relation("ExaminationSupersede", fields: [supersededByExaminationId], references: [id])
   supersedes                  Examination[]       @relation("ExaminationSupersede")
 
@@ -1152,6 +1172,44 @@ model Examination {
   @@index([practitionerId, completedAt])
   @@index([status])
   @@index([tenantId, revokedAt])
+}
+
+/// One rectification of a signed fișă de aptitudine.
+///
+/// Append-only history: a row is written per /amend call and never updated or
+/// deleted. `changes` holds ONLY the fields that actually changed, as
+/// { field: { before, after } }; for JSONB fields the before/after objects are
+/// narrowed to the keys that differ, so a clinicalExam correction records the
+/// one item that moved rather than the whole form. Dates are stored as ISO
+/// strings so the record stays readable without the Prisma client.
+///
+/// Why a separate table rather than reusing the audit log: this is clinical
+/// provenance shown to the practitioner on the examination page, and HR/legal
+/// may need it years later. The audit log is a security trail with its own
+/// retention; one is not a substitute for the other (an `amend` audit entry is
+/// written too).
+model ExaminationAmendment {
+  id             String   @id @default(uuid()) @db.Uuid
+  tenantId       String   @map("tenant_id") @db.Uuid
+  examinationId  String   @map("examination_id") @db.Uuid
+  /// The practitioner who made the correction (not necessarily the signer).
+  userId         String   @map("user_id") @db.Uuid
+  /// One of lib/examinations/amendment-reasons.ts: typo |
+  /// employee_data_updated | late_results | employer_request | other.
+  /// Stored as text, not an enum, so adding a reason needs no migration.
+  reasonCode     String   @map("reason_code")
+  /// Free-text detail. Required only when reasonCode is `other`.
+  reasonText     String?  @map("reason_text")
+  /// { field: { before, after } } — only the fields that actually changed.
+  changes        Json
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  tenant         Tenant      @relation(fields: [tenantId], references: [id])
+  examination    Examination @relation(fields: [examinationId], references: [id])
+  user           User        @relation(fields: [userId], references: [id])
+
+  @@map("examination_amendments")
+  @@index([tenantId, examinationId, createdAt])
 }
 
 // ============================================================================

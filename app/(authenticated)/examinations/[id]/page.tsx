@@ -11,8 +11,14 @@ import { formatDate } from '@/lib/format-date'
 import { getLocale, getTranslator } from '@/lib/i18n'
 import { tenantDataCapabilities } from '@/lib/permissions/tenant-data'
 import { prisma } from '@/lib/prisma'
+import { AMENDMENT_REASONS } from '@/lib/examinations/amendment-reasons'
 import { parseRiskProfile } from '@/lib/workplaces/risk-profile'
 import { formatWorkplaceLabel } from '@/lib/workplaces/format'
+import { AmendFisaButton, AmendModeProvider, type AmendLabels } from './amend-mode'
+import {
+  AmendmentHistory,
+  type AmendmentHistoryEntry,
+} from './amendment-history'
 import { DocumentsPanel } from './documents-panel'
 import { ExaminationActions } from './examination-actions'
 import { ExaminationStepper } from './examination-stepper'
@@ -86,6 +92,9 @@ export default async function ExaminationDetailPage({ params }: PageProps) {
       revokedBy: {
         select: { firstName: true, lastName: true, professionalTitle: true },
       },
+      amendedBy: {
+        select: { firstName: true, lastName: true, professionalTitle: true },
+      },
       supersededBy: {
         select: { id: true, examinationNumber: true },
       },
@@ -143,6 +152,75 @@ export default async function ExaminationDetailPage({ params }: PageProps) {
   const isRevoked = examination.revokedAt !== null
   const isLocked =
     isSigned || examination.status === 'cancelled' || examination.status === 'no_show'
+  const isAmended = examination.amendmentCount > 0
+
+  // Rectification: same preconditions the /amend route enforces, so a button
+  // is never offered for an action the API would refuse. A withdrawn fișă is
+  // excluded on purpose — it has been disowned, and the honest correction is a
+  // new examination.
+  const canAmend =
+    caps.canWriteClinical &&
+    isSigned &&
+    !isRevoked &&
+    examination.status !== 'cancelled' &&
+    examination.status !== 'no_show'
+
+  // Correction history. Only queried for a fișă that actually has one.
+  const amendments = isAmended
+    ? await prisma.examinationAmendment.findMany({
+        where: { tenantId: user.tenantId, examinationId: examination.id },
+        orderBy: { createdAt: 'desc' },
+        select: {
+          id: true,
+          createdAt: true,
+          reasonCode: true,
+          reasonText: true,
+          changes: true,
+          user: { select: { firstName: true, lastName: true, professionalTitle: true } },
+        },
+      })
+    : []
+
+  const amendReasonLabels: Record<string, string> = {}
+  const amendReasonPlaceholders: Record<string, string> = {}
+  for (const reason of AMENDMENT_REASONS) {
+    amendReasonLabels[reason.code] = t(reason.labelKey)
+    amendReasonPlaceholders[reason.code] = t(reason.placeholderKey)
+  }
+
+  const amendmentEntries: AmendmentHistoryEntry[] = amendments.map((a) => ({
+    id: a.id,
+    createdAt: a.createdAt.toISOString(),
+    authorName: `${a.user.professionalTitle ?? ''} ${a.user.lastName} ${a.user.firstName}`.trim(),
+    reasonLabel: amendReasonLabels[a.reasonCode] ?? a.reasonCode,
+    reasonText: a.reasonText,
+    changes: (a.changes ?? {}) as AmendmentHistoryEntry['changes'],
+  }))
+
+  const amendLabels: AmendLabels = {
+    button: t('examinations.amend.button'),
+    dialogTitle: t('examinations.amend.dialogTitle'),
+    dialogIntro: t('examinations.amend.dialogIntro'),
+    dialogRevokeHint: t('examinations.amend.dialogRevokeHint'),
+    dialogRevokeLink: t('examinations.amend.dialogRevokeLink'),
+    reasonLabel: t('examinations.amend.reasonLabel'),
+    reasonRequired: t('examinations.amend.reasonRequired'),
+    detailsLabel: t('examinations.amend.detailsLabel'),
+    detailsRequired: t('examinations.amend.detailsRequired'),
+    detailsTooShort: t('examinations.amend.detailsTooShort'),
+    continue: t('examinations.amend.continue'),
+    cancel: t('examinations.amend.cancel'),
+    reasons: amendReasonLabels,
+    reasonPlaceholders: amendReasonPlaceholders,
+    bannerTitle: t('examinations.amend.bannerTitle'),
+    bannerReason: t('examinations.amend.bannerReason'),
+    save: t('examinations.amend.save'),
+    saving: t('examinations.amend.saving'),
+    exit: t('examinations.amend.exit'),
+    savedToast: t('examinations.amend.savedToast'),
+    error: t('examinations.amend.error'),
+    unsavedWarning: t('examinations.amend.unsavedWarning'),
+  }
 
   // Candidates for "which fișă replaces this one" in the withdrawal dialog:
   // the same employee's other signed examinations. Only queried when the
@@ -307,6 +385,17 @@ export default async function ExaminationDetailPage({ params }: PageProps) {
     ) : null
 
   return (
+    <AmendModeProvider
+      examinationId={examination.id}
+      canAmend={canAmend}
+      signedAtLabel={
+        examination.signedAt
+          ? formatDate(examination.signedAt, 'medium', locale === 'ro' ? 'ro' : 'en')
+          : '—'
+      }
+      labels={amendLabels}
+      revokeAnchor="fisa-actions"
+    >
     <div className="space-y-6">
       <div>
         <Breadcrumbs
@@ -364,6 +453,26 @@ export default async function ExaminationDetailPage({ params }: PageProps) {
                   {t('examinations.revoke.badge')}
                 </span>
               )}
+              {/* A rectified fișă is still a valid fișă, so this badge sits
+                  ALONGSIDE the signed badge rather than replacing it (unlike
+                  the withdrawal badge). What it adds is that the document in
+                  circulation may be an earlier version of this one. */}
+              {isAmended && (
+                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium border text-amber-800 bg-amber-50 border-amber-300 dark:text-amber-200 dark:bg-amber-950 dark:border-amber-800">
+                  {t('examinations.amend.badge')}
+                </span>
+              )}
+              {isAmended && examination.amendedAt && (
+                <span className="text-muted-foreground">
+                  {t('examinations.amend.lastAmended')}:{' '}
+                  {formatDate(examination.amendedAt, 'datetime', locale === 'ro' ? 'ro' : 'en')}
+                  {examination.amendedBy &&
+                    `, ${examination.amendedBy.professionalTitle ?? ''} ${examination.amendedBy.lastName} ${examination.amendedBy.firstName}`.replace(
+                      /\s+/g,
+                      ' '
+                    )}
+                </span>
+              )}
               {examination.scheduledAt && (
                 <span className="text-muted-foreground">
                   {t('examinations.scheduledFor')}:{' '}
@@ -389,7 +498,7 @@ export default async function ExaminationDetailPage({ params }: PageProps) {
             </div>
           </div>
 
-          <div className="flex items-center gap-2 flex-wrap">
+          <div id="fisa-actions" className="flex items-center gap-2 flex-wrap scroll-mt-24">
             {isSigned && (
               <Button asChild variant="outline">
                 <Link href={`/examinations/${examination.id}/fisa`}>
@@ -397,6 +506,10 @@ export default async function ExaminationDetailPage({ params }: PageProps) {
                 </Link>
               </Button>
             )}
+            {/* Second entry point for the same dialog — the doctors asked for
+                the button in the Verdict step, but it also has to be findable
+                from here, next to „Vezi fișa" / „Retrage fișa". */}
+            <AmendFisaButton />
             {canRevoke && (
               <RevokeFisaDialog
                 examinationId={examination.id}
@@ -502,7 +615,6 @@ export default async function ExaminationDetailPage({ params }: PageProps) {
         employeeId={examination.employeeId}
         examinationTypeCode={examination.examinationType.code}
         locked={isLocked}
-        signed={isSigned}
         prefillEnabled={prefillEnabled}
         maternityRiskLabels={maternityRiskLabels}
         initialValues={{
@@ -612,7 +724,6 @@ export default async function ExaminationDetailPage({ params }: PageProps) {
           saveButton: t('examinations.form.saveButton'),
           saving: t('examinations.form.saving'),
           savedToast: t('examinations.form.savedToast'),
-          signedNotice: t('examinations.form.signedNotice'),
           errorMessage: t('examinations.form.errorMessage'),
           // Initial intake
           sectionInitialIntake: t('examinations.form.sectionInitialIntake'),
@@ -744,6 +855,25 @@ export default async function ExaminationDetailPage({ params }: PageProps) {
         }
         examinationActions={examinationActionsNode}
       />
+
+      {/* Correction provenance, under the stepper so it reads directly below
+          the Verdict step the corrections are usually made in. Renders nothing
+          when the fișă has never been rectified. */}
+      <AmendmentHistory
+        entries={amendmentEntries}
+        locale={locale}
+        labels={{
+          title: t('examinations.amend.historyTitle'),
+          count: t('examinations.amend.historyCount'),
+          by: t('examinations.amend.historyBy'),
+          reason: t('examinations.amend.historyReason'),
+          changedFields: t('examinations.amend.historyChangedFields'),
+          empty: t('examinations.amend.historyEmpty'),
+          show: t('examinations.amend.historyShow'),
+          hide: t('examinations.amend.historyHide'),
+        }}
+      />
     </div>
+    </AmendModeProvider>
   )
 }

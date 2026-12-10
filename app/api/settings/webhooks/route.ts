@@ -3,19 +3,11 @@ import { randomBytes } from 'node:crypto'
 import { prisma } from '@/lib/prisma'
 import { getApiUser } from '@/lib/auth'
 import { encryptWebhookSecret } from '@/lib/webhooks/secret'
-import type { WebhookEvent } from '@/lib/webhooks/events'
+import { type WebhookEvent, WEBHOOK_EVENTS } from '@/lib/webhooks/events'
 import { asObject, optionalString } from '@/lib/validation'
 import { assertSafeWebhookUrl } from '@/lib/webhooks/url-guard'
 
-const VALID_EVENTS: WebhookEvent[] = [
-  'examination.signed',
-  'examination.scheduled',
-  'examination.completed',
-  'examination.revoked',
-  'recall.due_soon',
-  'employee.created',
-  'employee.updated',
-]
+const VALID_EVENTS = WEBHOOK_EVENTS
 
 export async function GET() {
   const auth = await getApiUser()

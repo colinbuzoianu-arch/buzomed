@@ -12,7 +12,9 @@ import type { HrScope } from './scope'
  *
  * HARD RULE: only fields printed on the fișa de aptitudine leave here. No
  * clinical columns, and in particular never `revocationReason` (free
- * practitioner text that may contain medical info).
+ * practitioner text that may contain medical info) and never a rectification's
+ * `reasonText`, which is practitioner free-text for the same reason. HR sees
+ * THAT a fișă was corrected and when, never why or what changed.
  */
 
 type Scope = Extract<HrScope, { ok: true }>
@@ -39,6 +41,9 @@ export const FISE_LIST_SELECT = {
   completedAt: true,
   createdAt: true,
   revokedAt: true,
+  // Rectification: not medical, and HR needs it — the copy they downloaded
+  // before this date may be an earlier version of the same fișă.
+  amendedAt: true,
   // The employer's own request for this certificate (not medical). HR may see
   // it; it is never placed in a medical summary.
   employerRequirementsSnapshot: true,
@@ -145,6 +150,9 @@ export interface FiseListRow {
   nextDueDate: string | null
   isRevoked: boolean
   revokedAt: string | null
+  /** The fișă was corrected after signing; it keeps its number and date. */
+  isAmended: boolean
+  amendedAt: string | null
   replacementNumber: string | null
   /** Employer's requested conditions at exam time (employer's own data). */
   employerRequirements: string | null
@@ -170,6 +178,8 @@ export function toFiseListRow(exam: ExaminationForFiseList): FiseListRow {
     nextDueDate: exam.nextExaminationDueDate ? exam.nextExaminationDueDate.toISOString() : null,
     isRevoked: exam.revokedAt != null,
     revokedAt: exam.revokedAt ? exam.revokedAt.toISOString() : null,
+    isAmended: exam.amendedAt != null,
+    amendedAt: exam.amendedAt ? exam.amendedAt.toISOString() : null,
     replacementNumber: exam.supersededBy?.examinationNumber ?? null,
     employerRequirements: exam.employerRequirementsSnapshot ?? null,
   }

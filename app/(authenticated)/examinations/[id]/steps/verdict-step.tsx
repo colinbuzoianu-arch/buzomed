@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import type { ExamSectionConfig } from '@/lib/examinations/document-templates'
 import { FISA_APTITUDINE_SHEET_REF, getSheetRef } from '@/lib/examinations/periodic-sheet-map'
+import { AmendFisaButton } from '../amend-mode'
 import { Field, FormSection, FullWidth } from '../examination-field-components'
 import type { ExaminationFormValues, Labels } from '../examination-stepper'
 
@@ -139,7 +140,10 @@ export function VerdictStep({
       {isPeriodic && <p className="text-sm text-muted-foreground">{labels.sheetStepAviz}</p>}
 
       {sections.showCertificateFields && (
-        <FormSection title={labels.sectionCertificate}>
+        <FormSection
+          title={labels.sectionCertificate}
+          action={<AmendFisaButton size="sm" />}
+        >
           <FullWidth>
             <div className="space-y-2">
               <Label>{labels.fieldVerdict}</Label>
@@ -196,7 +200,13 @@ export function VerdictStep({
       )}
 
       {sections.showVerdict && (
-        <FormSection title={labels.sectionVerdict}>
+        /* „Corectează fișa" sits on the aviz heading because that is where the
+           doctor is standing when they spot the mistake. It renders itself only
+           when the fișă is signed, not withdrawn, the user has clinical write,
+           and a correction is not already under way — all decided by the
+           AmendModeProvider, so it is simply absent everywhere else (including
+           the public sandbox, which has no provider). */
+        <FormSection title={labels.sectionVerdict} action={<AmendFisaButton size="sm" />}>
           {/* Function, read-only — comes from the employee record and prints in
               "AVIZ MEDICAL pentru exercitarea funcției de". The doctor cannot
               otherwise see it before printing. */}

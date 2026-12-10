@@ -259,7 +259,6 @@ export function buildStepperLabels(examinationTypeCode: string): Labels {
     saveButton: t('examinations.form.saveButton'),
     saving: t('examinations.form.saving'),
     savedToast: t('examinations.form.savedToast'),
-    signedNotice: t('examinations.form.signedNotice'),
     errorMessage: t('examinations.form.errorMessage'),
     sectionInitialIntake: t('examinations.form.sectionInitialIntake'),
     fieldIntakeRutaProfesionala: t('examinations.form.fieldIntakeRutaProfesionala'),

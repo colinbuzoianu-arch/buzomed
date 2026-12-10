@@ -216,6 +216,12 @@ export function buildFisaPdfData(
 
     isDraft: examination.signedAt === null,
 
+    // Rectification. Printed as a small mention under the signature; the
+    // signing date above it is untouched, because the signature was given on
+    // the day it was given. A reader holding an older printout needs to be
+    // able to tell that this copy was corrected afterwards.
+    amendedAt: examination.amendedAt ? formatDateRo(examination.amendedAt) : null,
+
     // Withdrawal
     isRevoked: examination.revokedAt !== null,
     revokedAt: examination.revokedAt ? formatDateRo(examination.revokedAt) : null,

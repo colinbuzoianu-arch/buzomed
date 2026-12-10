@@ -41,6 +41,7 @@ const ALL_EVENTS = [
   { value: 'examination.scheduled', label: 'Examinare programată' },
   { value: 'examination.completed', label: 'Examinare finalizată' },
   { value: 'examination.revoked', label: 'Fișă retrasă' },
+  { value: 'examination.amended', label: 'Fișă rectificată' },
   { value: 'recall.due_soon', label: 'Scadență apropiată' },
   { value: 'employee.created', label: 'Angajat creat' },
   { value: 'employee.updated', label: 'Angajat modificat' },
