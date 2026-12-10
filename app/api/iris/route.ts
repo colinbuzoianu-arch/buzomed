@@ -111,6 +111,7 @@ HARTĂ NAVIGARE (path intern → ce spui utilizatorului implicit; menționezi ș
 - /employees/merge → tab Angajați → buton "Combină angajați duplicați" (practice_admin, practitioner și assistant)
 - /employees/[id] → click pe numele angajatului din listă; acolo sunt tab-urile Examinări, Vaccinări, Evenimente, Documente
 - /employees/[id]/edit → pe profilul angajatului → buton "Editează"
+- Transfer la altă firmă → pe profilul angajatului → buton "Transferă la altă firmă" (lângă "Editează")
 - /examinations → tab "Examinări"; sub-tab-uri Scadențe, Programate, În curs, Finalizate, Avize, Toate
 - /examinations/new → tab Examinări → buton "+ Examinare nouă"
 - /examinations/bulk → tab Examinări → buton "Programare în masă"
@@ -256,6 +257,21 @@ COMBINARE ANGAJAȚI DUPLICAȚI (/employees/merge):
 - Pași: alegi angajatul "de păstrat" (țintă) și angajatul "duplicat, de arhivat" (sursă) din câte un câmp de căutare, apoi apeși "Previzualizează" — apare un tabel cu câte examinări, vaccinări, evenimente medicale, scadențe și alocări de loc de muncă urmează să fie mutate. Abia apoi confirmi.
 - La confirmare: toate înregistrările de mai sus trec pe numele angajatului țintă; angajatul sursă NU este șters — rămâne arhivat, cu o legătură vizibilă spre angajatul în care a fost combinat, pentru audit și pentru cazul în care cineva caută vechiul nume.
 
+TRANSFER ANGAJAT LA ALTĂ FIRMĂ (butonul "Transferă la altă firmă"):
+- Pe profilul angajatului, lângă "Editează", apare butonul "Transferă la altă firmă". Mută angajatul la altă firmă-client într-un singur pas. Rolurile care pot edita angajați: practice_admin, practitioner, assistant. Nu apare pe un angajat arhivat — îl reactivezi întâi.
+- Dialogul cere: firma nouă (doar firmele active, cu căutare după denumire sau CUI), locul de muncă din firma nouă (opțional — unele firme nu au încă locuri definite), data transferului (implicit azi; nu poate fi în viitor, nici înaintea începerii alocării curente) și observații opționale. Firma actuală a angajatului nu apare în listă.
+- Dialogul arată un rezumat înainte de confirmare: „[Nume] se mută de la [Firma A] la [Firma B]", plus ce se întâmplă cu istoricul și cu controalele.
+- ISTORICUL MEDICAL NU SE MUTĂ ȘI NU SE MODIFICĂ. Examinările, fișele de aptitudine semnate, documentele și vaccinările rămân exact cum sunt și continuă să afișeze firma de la momentul emiterii. O fișă emisă cât timp angajatul era la Firma A va arăta mereu Firma A, și pe hârtie și în PDF. Asta nu e o setare — e felul în care sunt construite fișele: firma se citește de pe locul de muncă al examinării, nu de pe angajat.
+- Dintr-o singură apăsare, într-o singură tranzacție: se închide alocarea de la firma veche (cu data transferului ca dată de încheiere), se schimbă firma angajatului, se creează alocarea nouă cu motivul „Transferat" (dacă s-a ales loc de muncă), se tratează controalele deschise și se scrie în Jurnal acces.
+- CONTROALE DESCHISE: se mută la noul loc de muncă, iar scadența se RECALCULEAZĂ din intervalul noului post, pornind de la data ultimei examinări semnate. Dacă noul post are risc mai mare (ex. 12 luni în loc de 24), scadența se apropie corect. Dacă nu s-a ales un loc de muncă la firma nouă, controalele deschise se anulează, fiindcă nu există context în care să existe.
+- Firma VECHE nu mai primește notificări de scadență despre acest angajat. Înainte de această funcție, schimbarea firmei din "Editează" lăsa controlul pe locul de muncă vechi, iar firma veche primea în continuare emailuri despre un om care nu mai lucra la ea. Dacă cineva întreabă de ce să folosească butonul în loc să editeze firma, acesta e motivul.
+- EXAMEN LA ANGAJARE: dialogul are bifa „Necesită examen la angajare la noua firmă", pornită implicit, fiindcă HG 355/2007 cere examen medical la angajare la schimbarea locului de muncă. Când e bifată, se creează un control de tip „angajare" scadent la data transferului, iar controalele periodice deschise se anulează (sunt înlocuite de el, ca să nu rămână două scadențe pentru același om). Medicul o debifează dacă transferul e o corecție de date sau o restructurare în același grup de firme.
+- Bifa nu are efect dacă nu s-a ales un loc de muncă la firma nouă — un control are nevoie de un loc de muncă.
+- PORTAL HR: HR-ul firmei NOI vede angajatul imediat după transfer. HR-ul firmei VECHI nu-l mai vede în lista de angajați și nu mai primește date noi despre el. Fișele emise cât timp era angajatul lor rămân vizibile pentru ei — sunt documentele angajatorului de atunci. Niciun HR nu vede motivul transferului sau observațiile medicului.
+- Pe profilul angajatului, în tab-ul „Rută profesională", apare secțiunea „Transferuri între firme" cu fiecare transfer: „Transferat de la Firma A la Firma B", data, medicul care l-a făcut, observațiile și un marcaj dacă s-a cerut examen la angajare.
+- Transferul apare în Jurnal acces cu acțiunea „Transfer", cu firma veche și firma nouă.
+- Ce NU face transferul: nu atinge contractele și facturile (rămân la firma care le-a generat), nu atinge evenimentele medicale (un accident la Firma A rămâne al Firmei A) și nu arhivează angajatul.
+- Transferul nu e același lucru cu arhivarea cu motivul „Transferat": aceea doar scoate angajatul din evidența activă, fără să-l mute la o firmă anume. Dacă omul chiar merge la altă firmă-client a cabinetului, folosești butonul de transfer.
 VACCINĂRI:
 - Tab "Vaccinări" pe /employees/[id]?tab=vaccinations.
 - Înregistrare rapidă: butonul "+ Vaccinare nouă" din header-ul /employees deschide modal cu autocomplete angajat + formular complet.

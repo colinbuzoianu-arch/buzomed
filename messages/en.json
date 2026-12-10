@@ -906,6 +906,33 @@
       "errorSameEmployee": "The employee to keep and the duplicate must be different.",
       "errorMessage": "The merge failed. Try again.",
       "successMessage": "The employees were merged successfully."
+    },
+    "transfer": {
+      "button": "Transfer to another company",
+      "dialogTitle": "Transfer employee to another company",
+      "dialogDescription": "The employee moves to the new company together with their file. The medical history is neither changed nor moved: every examination and certificate stays with the company it was issued under.",
+      "companyLabel": "New company",
+      "companySearchPlaceholder": "Search by name or VAT number…",
+      "companyPlaceholder": "— choose a company —",
+      "companyNoResults": "No active company matches the search.",
+      "workplaceLabel": "Workplace at the new company",
+      "workplacePlaceholder": "— choose a workplace —",
+      "workplaceNone": "This company has no workplaces defined yet",
+      "workplaceOptionalHint": "Optional. Without a workplace the employee cannot be scheduled, and open recalls are cancelled.",
+      "dateLabel": "Transfer date",
+      "notesLabel": "Notes (optional)",
+      "hiringExamLabel": "Requires a hiring examination at the new company",
+      "hiringExamHint": "Romanian law (HG 355/2007) requires a hiring examination when the workplace changes. This creates a recall due on the transfer date. Untick it if the transfer is a data correction or a restructuring within the same group.",
+      "summaryPrefix": "{name} moves from {from} to {to}.",
+      "summaryHistoryKept": "The medical history stays in the file: examinations, signed certificates, documents and vaccinations are unchanged and keep showing the company they were issued under.",
+      "recallsMovedHint": "Open recalls move to the new workplace, with the due date recomputed from its interval. The old company stops receiving notifications.",
+      "recallsCancelledHint": "Open periodic recalls are cancelled, superseded by the hiring examination. The old company stops receiving notifications.",
+      "submit": "Transfer",
+      "submitting": "Transferring…",
+      "successToast": "The employee has been transferred.",
+      "historyTitle": "Company transfers",
+      "historyLine": "Transferred from {from} to {to}",
+      "historyHiringExam": "with hiring exam"
     }
   },
   "acceptInvite": {

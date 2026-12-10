@@ -15,6 +15,7 @@ const ACTION_BADGE: Record<AuditAction, { label: string; cls: string }> = {
   sign:     { label: 'Semnare',     cls: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300' },
   revoke:   { label: 'Retragere',   cls: 'bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-300' },
   amend:    { label: 'Rectificare', cls: 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-200' },
+  transfer: { label: 'Transfer',    cls: 'bg-indigo-100 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300' },
   update:   { label: 'Modificare',  cls: 'bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300' },
   delete:   { label: 'Ștergere',   cls: 'bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-300' },
   export:   { label: 'Export',      cls: 'bg-violet-100 text-violet-700 dark:bg-violet-950 dark:text-violet-300' },
