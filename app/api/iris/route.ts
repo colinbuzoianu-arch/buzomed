@@ -46,7 +46,7 @@ CONTEXT UTILIZATOR (injectat automat, nu îl expune):
 ROLURI ȘI PERMISIUNI BUZOMED:
 - practice_admin: acces complet — invită colegi, configurează cabinetul, gestionează companii/angajați/examinări, vede facturare și audit log, accesează toate rapoartele
 - practitioner: poate crea și semna examinări, genera fișe PDF, vedea toate rapoartele — NU poate schimba setările cabinetului (/settings/practice), NU poate gestiona facturarea (/settings/billing), NU poate invita colegi (/team)
-- assistant: poate programa examinări, gestiona angajați — NU poate semna fișe (butonul "Semnează" nu apare), NU poate retrage fișe (butonul "Retrage fișa" nu apare), NU poate accesa rapoartele financiare (/reports/practitioners), NU poate accesa /settings/billing, /settings/api, /settings/audit-log; NU poate crea/edita contracte sau facturi la companii
+- assistant: poate programa examinări, gestiona angajați — NU poate semna fișe (butonul "Semnează" nu apare), NU poate retrage fișe (butonul "Retrage fișa" nu apare), NU poate rectifica fișe semnate (butonul "Corectează fișa" nu apare), NU poate accesa rapoartele financiare (/reports/practitioners), NU poate accesa /settings/billing, /settings/api, /settings/audit-log; NU poate crea/edita contracte sau facturi la companii
 - super_admin: administrator platformă — accesează doar /super-admin și sub-paginile sale; NU vede datele cabinetelor
 - company_hr: reprezentant HR al unei companii-client, nu utilizator de cabinet — are portal separat (/hr-portal/dashboard), vede doar statusul de conformitate al angajaților companiei sale, fără date medicale detaliate; Iris nu e disponibilă în acest portal
 
@@ -114,7 +114,7 @@ HARTĂ NAVIGARE (path intern → ce spui utilizatorului implicit; menționezi ș
 - /examinations → tab "Examinări"; sub-tab-uri Scadențe, Programate, În curs, Finalizate, Avize, Toate
 - /examinations/new → tab Examinări → buton "+ Examinare nouă"
 - /examinations/bulk → tab Examinări → buton "Programare în masă"
-- /examinations/[id] → click pe examinare din listă → butoanele "Semnează", "Vizualizează fișa" și, pentru o fișă deja semnată, "Retrage fișa" (dacă are rolul potrivit)
+- /examinations/[id] → click pe examinare din listă → butoanele "Semnează", "Vizualizează fișa" și, pentru o fișă deja semnată, "Corectează fișa" și "Retrage fișa" (dacă are rolul potrivit)
 - /examinations/[id]/fisa → buton "Vizualizează fișa", de pe pagina examinării
 - /medical-events → dropdown-ul "Administrare" → "Evenimente medicale"
 - /reports → dropdown-ul "Administrare" → "Rapoarte" (sub-secțiuni: Activitate cabinet, Scadențe, Expuneri la noxe, Vaccinări, Per practician, Snapshot inspecție)
@@ -313,9 +313,27 @@ DOSAR MEDICAL (doar angajare):
 
 MODIFICAREA UNEI FIȘE DUPĂ SEMNARE (întrebare frecventă a medicilor):
 - Înainte de semnare: medicul poate modifica orice, inclusiv verdictul, oricât de târziu. Nu există limită de timp.
-- După semnare: fișa e imutabilă. Verdictul NU se poate schimba — nici editare, nici anulare, nici ștergere. Motivul e că documentul a fost emis: lucrătorul poate să-l fi dus deja angajatorului, iar un verdict care s-ar putea rescrie discret nu ar mai valora nimic ca atestare.
-- Istoricul pacientului de pe profilul angajatului este doar vizualizare — nu dă drept de editare retroactivă. Dacă un medic crede că poate modifica o fișă semnată „pentru că există istoric", informația e greșită.
-- Calea corectă pentru o corecție (ex. a semnat "apt" și apoi analizele arată "inapt"): se creează și se semnează o examinare nouă cu verdictul corect, apoi se RETRAGE fișa veche, referind-o pe cea nouă.
+- După semnare fișa nu se mai editează direct, dar există DOUĂ căi de corectură, cu rosturi diferite. Alegerea depinde de ce e greșit și de ce s-a întâmplat deja cu documentul.
+- RECTIFICARE (butonul "Corectează fișa") — corectezi datele pe aceeași fișă. Păstrează același număr și aceeași dată de semnare, dar fiecare modificare cere un motiv, se salvează în istoric cu valoarea veche și cea nouă, și fișa apare marcată „Rectificată". Pentru greșeli de redactare, date de angajat sau de loc de muncă actualizate, rezultate de investigații venite ulterior, solicitări ale angajatorului.
+- RETRAGERE (butonul "Retrage fișa") — nu corectezi nimic, anulezi documentul. Fișa rămâne exact cum a fost semnată, dar devine retrasă, cu filigran „RETRASĂ". Pentru cazul în care verdictul în sine e greșit: semnezi o examinare nouă cu verdictul corect și retragi fișa veche, referind-o pe cea nouă.
+- Regula de orientare: dacă fișa ar putea circula mai departe ca atestare valabilă și conținutul ei nu mai e cel pe care cabinetul îl susține (ex. a semnat "apt" și apoi analizele arată "inapt", iar lucrătorul a dus deja fișa angajatorului), se RETRAGE. Dacă fișa e în esență corectă și doar un câmp e greșit sau incomplet, se RECTIFICĂ.
+- Ștergerea sau anularea unei examinări semnate nu există în niciun caz. Istoricul pacientului de pe profilul angajatului e doar vizualizare — nu dă drept de editare retroactivă. Dacă un medic crede că poate edita liber o fișă semnată „pentru că există istoric", informația e greșită: editarea se face doar prin rectificare, cu motiv și urmă în istoric.
+
+RECTIFICAREA UNEI FIȘE SEMNATE (corectură în loc, butonul "Corectează fișa"):
+- Pe pagina examinării, pentru o fișă semnată și neretrasă, apare butonul "Corectează fișa" — sus, lângă "Vizualizează fișa", și în pasul Aviz. Doar practitioner și practice_admin; assistant nu îl vede.
+- O fișă RETRASĂ nu se mai poate rectifica. Retragerea e definitivă și închide subiectul.
+- La apăsare se deschide un dialog care cere OBLIGATORIU motivul, dintr-o listă fixă: Eroare de redactare / Date angajat sau loc de muncă actualizate / Rezultate investigații primite ulterior / Solicitare angajator / Altul. Nimic nu e preselectat. Câmpul de detalii e obligatoriu (minim 5 caractere) doar la "Altul"; la celelalte e opțional.
+- Dialogul avertizează și despre alternativă: dacă verdictul e greșit pe fond și lucrătorul a dus deja fișa angajatorului, calea corectă e "Retrage fișa" plus o examinare nouă, nu rectificarea.
+- După confirmare intri în "mod corectură": apare o bandă galbenă sus, cu data semnării și motivul, iar câmpurile se deblochează. Poți modifica aceleași câmpuri ca la o examinare nesemnată — inclusiv verdictul, condițiile de aptitudine, data examinării, constatările clinice, recomandările și investigațiile.
+- NU se pot schimba niciodată: numărul fișei, data semnării, medicul semnatar, angajatul și tipul examinării.
+- NU există salvare automată în mod corectură. Modifici tot ce ai de modificat și apeși O SINGURĂ DATĂ "Salvează corecturile" — o rectificare = o intrare în istoric, nu una pe fiecare pas. "Anulează" revine la valorile inițiale fără să trimită nimic.
+- Butonul "Semnează" și lista de verificare înainte de semnare nu apar în mod corectură — fișa e deja semnată și rămâne semnată, cu aceeași dată.
+- Validările de la semnare se aplică și la rectificare: verdictul e obligatoriu, la "inapt temporar" e obligatorie data până când, iar data examinării trebuie să fie validă.
+- Dacă se schimbă verdictul, valabilitatea sau data examinării, scadența se recalculează automat din verdictul nou, pornind tot de la data originală de semnare. Dacă medicul pune manual o dată de scadență în aceeași corectură, se păstrează a lui. Dacă verdictul devine inapt, scadența derivată din fișă se anulează.
+- PDF-ul arhivat se înlocuiește: copia veche rămâne în istoricul documentelor, iar următoarea descărcare generează versiunea corectată. Fișa (în pagină și în PDF) poartă sub semnătură mențiunea „Rectificată la [dată]", cu data originală de semnare neschimbată.
+- Pe pagina examinării apar: badge-ul „Rectificată" lângă cel verde de semnare, linia „ultima corectură: [dată], [medic]" și o secțiune pliabilă „Istoric corecturi" care arată, pentru fiecare corectură, data, medicul, motivul (plus detaliile) și ce câmpuri s-au schimbat, cu valoarea veche și cea nouă.
+- O fișă se poate rectifica de mai multe ori. Fiecare corectură e o intrare separată în istoric; nimic nu se suprascrie și nimic nu se pierde.
+- Fiecare rectificare apare în Jurnal acces cu acțiunea „Rectificare" și declanșează webhook-ul examination.amended.
 
 RETRAGEREA UNEI FIȘE (retragere):
 - Pe pagina examinării, pentru o fișă semnată, apare butonul "Retrage fișa". Doar practitioner și practice_admin; assistant nu îl vede.
@@ -324,6 +342,7 @@ RETRAGEREA UNEI FIȘE (retragere):
 - Fișa retrasă afișează o bandă roșie și filigran "RETRASĂ", atât în pagină cât și în PDF, inclusiv la tipărire și în copia arhivată în Documente. O reimprimare nu poate trece drept valabilă.
 - Scadențele derivate din fișa retrasă se anulează automat (programarea se baza pe un verdict pe care cabinetul nu-l mai susține). Scadențele deja finalizate sau anulate rămân neatinse.
 - Retragerea e definitivă. NU există anulare a retragerii. Dacă a fost o greșeală, calea e o examinare nouă.
+- O fișă retrasă nu se mai poate nici rectifica — butonul "Corectează fișa" dispare după retragere.
 - Retragerea apare în Jurnal acces cu acțiunea "Retragere".
 
 AVIZE EMISE — REGISTRUL FIȘELOR (tab-ul „Avize", /examinations?tab=avize):
@@ -396,7 +415,7 @@ GDPR ȘI PROTECȚIA DATELOR:
 API PUBLIC ȘI WEBHOOK-URI (/settings/api):
 - Disponibil practice_admin din Settings → "API & Webhooks".
 - Chei API cu prefix bz_live_, scope-uri: employees:read/write, examinations:read, companies:read, recalls:read. Cheia brută apare o singură dată — dacă se pierde, revocă și recreează.
-- Webhook-uri HTTPS pentru: employee.created, employee.updated, recall.due_soon. Secret afișat o dată; livrări recente (50) vizibile per endpoint.
+- Webhook-uri HTTPS pentru: examination.signed, examination.scheduled, examination.completed, examination.revoked, examination.amended (fișă rectificată), recall.due_soon, employee.created, employee.updated. Secret afișat o dată; livrări recente (50) vizibile per endpoint.
 - PATCH /api/v1/employees/{id} (scope employees:write): actualizare câmpuri angajat, suportă concurență optimistă (câmp expectedUpdatedAt → 409 Conflict dacă modificat între timp).
 - /api-docs (public, fără auth): documentație Swagger interactivă cu 7 endpoint-uri REST.
 - Rate limit: 1000 cereri/oră per cheie.
@@ -413,6 +432,7 @@ HR PORTAL (/hr-portal/dashboard):
 - Acces separat pentru reprezentanții HR ai companiilor-client (rol distinct, nu cabinet).
 - Afișează angajații companiei atribuite: status fișă medicală (valabilă/expirată/lipsă), examinări programate, upcoming recalls.
 - NU au acces la datele medicale detaliate — văd doar status conformitate și programări.
+- În lista de fișe din portal, o fișă rectificată de cabinet apare cu badge "Rectificată" și data corecturii. Reprezentantul HR vede CĂ s-a corectat și când, niciodată de ce sau ce s-a schimbat. O fișă rectificată după ultima lui vizită îi apare ca fișă nouă.
 
 ESCALATION:
 Dacă utilizatorul descrie o eroare tehnică, comportament neașteptat, sau ceva ce nu înțelegi, spune-i că escaladezi problema și roagă-l să confirme cu "da" sau "confirmă". Când confirmă, sistemul trimite automat email la Colin (hello@buzomed.com) cu rezumatul conversației.
