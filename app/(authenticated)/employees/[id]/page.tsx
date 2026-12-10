@@ -24,6 +24,7 @@ import { formatWorkplaceLabel } from '@/lib/workplaces/format'
 import { EmployeeAssignmentManager } from './assignment-manager'
 import { CnpReveal } from './cnp-reveal'
 import { EmployeeActions } from './employee-actions'
+import { TransferEmployeeDialog } from './transfer-dialog'
 
 const VALID_TABS = ['dosar', 'avize', 'ruta', 'vaccinations', 'medical-events', 'documents', 'personal'] as const
 type EmployeeTab = (typeof VALID_TABS)[number]
@@ -74,7 +75,19 @@ export default async function EmployeeDetailPage({ params, searchParams }: PageP
     (await prisma.tenant.findUnique({ where: { id: user.tenantId }, select: { dataRetentionYears: true } }))
       ?.dataRetentionYears ?? 7
 
-  const [assignmentRows, workplaceOptions, allExams, openRecall] = await Promise.all([
+  // Only load the transfer picker's data when the button can actually be
+  // shown: an archived employee is not transferable, and a read-only role
+  // never sees the action.
+  const canTransfer = caps.canWriteAdministrative && employee.archivedAt === null
+
+  const [
+    assignmentRows,
+    workplaceOptions,
+    allExams,
+    openRecall,
+    transferCompanies,
+    companyTransfers,
+  ] = await Promise.all([
     prisma.employeeWorkplaceAssignment.findMany({
       where: { employeeId: id, tenantId: user.tenantId },
       orderBy: [{ isCurrent: 'desc' }, { startDate: 'desc' }],
@@ -137,6 +150,40 @@ export default async function EmployeeDetailPage({ params, searchParams }: PageP
       },
       orderBy: { dueDate: 'asc' },
       select: { dueDate: true, status: true },
+    }),
+    // Destination companies for a transfer: active, not deleted, each with
+    // its active workplaces so the dialog can filter without a round trip.
+    canTransfer
+      ? prisma.company.findMany({
+          where: { tenantId: user.tenantId, isActive: true, deletedAt: null },
+          orderBy: [{ name: 'asc' }],
+          select: {
+            id: true,
+            name: true,
+            cui: true,
+            workplaces: {
+              where: { deletedAt: null, isActive: true },
+              orderBy: [{ name: 'asc' }],
+              select: { id: true, name: true, department: true },
+            },
+          },
+        })
+      : Promise.resolve([]),
+    // Recorded company moves, newest first. Rendered in the professional-route
+    // history so a transfer is visible even when there is no assignment pair
+    // to infer it from.
+    prisma.employeeCompanyTransfer.findMany({
+      where: { employeeId: id, tenantId: user.tenantId },
+      orderBy: [{ transferDate: 'desc' }, { createdAt: 'desc' }],
+      select: {
+        id: true,
+        transferDate: true,
+        notes: true,
+        requiredHiringExam: true,
+        fromCompany: { select: { id: true, name: true } },
+        toCompany: { select: { id: true, name: true } },
+        user: { select: { firstName: true, lastName: true } },
+      },
     }),
   ])
 
@@ -335,6 +382,46 @@ export default async function EmployeeDetailPage({ params, searchParams }: PageP
               <Button asChild variant="outline">
                 <Link href={`/employees/${employee.id}/edit`}>{t('common.edit')}</Link>
               </Button>
+              {canTransfer && (
+                <TransferEmployeeDialog
+                  employeeId={employee.id}
+                  employeeName={`${employee.lastName} ${employee.firstName}`}
+                  currentCompanyId={employee.companyId}
+                  currentCompanyName={employee.company?.name ?? null}
+                  currentAssignmentStart={
+                    currentAssignment
+                      ? currentAssignment.startDate.toISOString().slice(0, 10)
+                      : null
+                  }
+                  companies={transferCompanies}
+                  labels={{
+                    button: t('employees.transfer.button'),
+                    dialogTitle: t('employees.transfer.dialogTitle'),
+                    dialogDescription: t('employees.transfer.dialogDescription'),
+                    companyLabel: t('employees.transfer.companyLabel'),
+                    companySearchPlaceholder: t('employees.transfer.companySearchPlaceholder'),
+                    companyPlaceholder: t('employees.transfer.companyPlaceholder'),
+                    companyNoResults: t('employees.transfer.companyNoResults'),
+                    workplaceLabel: t('employees.transfer.workplaceLabel'),
+                    workplacePlaceholder: t('employees.transfer.workplacePlaceholder'),
+                    workplaceNone: t('employees.transfer.workplaceNone'),
+                    workplaceOptionalHint: t('employees.transfer.workplaceOptionalHint'),
+                    dateLabel: t('employees.transfer.dateLabel'),
+                    notesLabel: t('employees.transfer.notesLabel'),
+                    hiringExamLabel: t('employees.transfer.hiringExamLabel'),
+                    hiringExamHint: t('employees.transfer.hiringExamHint'),
+                    summaryPrefix: t('employees.transfer.summaryPrefix'),
+                    summaryHistoryKept: t('employees.transfer.summaryHistoryKept'),
+                    recallsMovedHint: t('employees.transfer.recallsMovedHint'),
+                    recallsCancelledHint: t('employees.transfer.recallsCancelledHint'),
+                    submit: t('employees.transfer.submit'),
+                    submitting: t('employees.transfer.submitting'),
+                    cancel: t('common.cancel'),
+                    errorMessage: t('employees.form.errorMessage'),
+                    successToast: t('employees.transfer.successToast'),
+                  }}
+                />
+              )}
               <a
                 href={`/api/employees/${employee.id}/gdpr-export`}
                 download
@@ -640,6 +727,41 @@ export default async function EmployeeDetailPage({ params, searchParams }: PageP
                 </div>
               ) : (
                 <EmptyState size="compact" illustration="workplaces" title={t('employees.assignments.noCurrent')} />
+              )}
+
+              {/* Recorded company moves. Kept separate from the assignment
+                  history because a transfer can happen with no workplace on
+                  either side, and then there is no assignment pair that would
+                  show it. */}
+              {companyTransfers.length > 0 && (
+                <div className="space-y-2">
+                  <h3 className="text-sm font-medium text-muted-foreground">{t('employees.transfer.historyTitle')}</h3>
+                  <div className="border rounded-lg divide-y">
+                    {companyTransfers.map((tr) => (
+                      <div key={tr.id} className="px-4 py-3">
+                        <div className="flex items-start justify-between gap-4">
+                          <div className="text-sm">
+                            <div className="font-medium">
+                              {t('employees.transfer.historyLine')
+                                .replace('{from}', tr.fromCompany?.name ?? '—')
+                                .replace('{to}', tr.toCompany.name)}
+                            </div>
+                            <div className="text-xs text-muted-foreground mt-0.5">
+                              {formatDate(tr.transferDate, 'medium', loc)}
+                              {tr.user ? ` · ${tr.user.firstName} ${tr.user.lastName}` : ''}
+                            </div>
+                          </div>
+                          {tr.requiredHiringExam && (
+                            <span className="shrink-0 rounded-full bg-indigo-100 px-2 py-0.5 text-xs text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">
+                              {t('employees.transfer.historyHiringExam')}
+                            </span>
+                          )}
+                        </div>
+                        {tr.notes && <div className="text-xs text-muted-foreground mt-2 italic whitespace-pre-wrap">{tr.notes}</div>}
+                      </div>
+                    ))}
+                  </div>
+                </div>
               )}
 
               {historyAssignments.length > 0 && (

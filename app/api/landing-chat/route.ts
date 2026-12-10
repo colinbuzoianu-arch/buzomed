@@ -76,6 +76,7 @@ ALTE CAPABILITĂȚI REALE (menționează doar când e relevant; nu inventa dinco
 - Vaccinări și evenimente medicale per angajat (inclusiv accidente de muncă — Legea 319/2006, cu câmpuri ITM).
 - Documente atașate pe profilul angajatului (inclusiv fișe emise de alt cabinet), ca arhivă.
 - Combinare angajați duplicați după un import.
+- Transfer de pacienți între firme: un angajat se mută la altă firmă-client într-un singur pas (firmă nouă + loc de muncă + data transferului), iar istoricul medical rămâne în dosarul lui. Fișele vechi rămân pe firma de la momentul emiterii; HR-ul firmei vechi nu mai vede date noi despre el, iar controalele deschise se mută la noua firmă, cu scadența recalculată. Opțional creează și examenul la angajare cerut de HG 355/2007.
 - API public + webhook-uri pentru integrare HR (SAP/Workday/Charisma/Zapier).
 - Două moduri de facturare per cabinet: abonament (flat) sau per consultație finalizată (usage).
 - 5 tipuri de examinare active (angajare, periodic, adaptare, reluare, supraveghere medicală specială); fișa de aptitudine și foile oficiale se generează pre-completate.

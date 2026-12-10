@@ -906,6 +906,33 @@
       "errorSameEmployee": "Angajatul de păstrat și cel duplicat trebuie să fie diferiți.",
       "errorMessage": "Combinarea a eșuat. Încearcă din nou.",
       "successMessage": "Angajații au fost combinați cu succes."
+    },
+    "transfer": {
+      "button": "Transferă la altă firmă",
+      "dialogTitle": "Transferă angajatul la altă firmă",
+      "dialogDescription": "Angajatul se mută la firma nouă împreună cu dosarul lui. Istoricul medical nu se modifică și nu se mută: fiecare examinare și fișă rămâne pe firma de la momentul respectiv.",
+      "companyLabel": "Firma nouă",
+      "companySearchPlaceholder": "Caută după denumire sau CUI…",
+      "companyPlaceholder": "— alege firma —",
+      "companyNoResults": "Nicio firmă activă nu corespunde căutării.",
+      "workplaceLabel": "Loc de muncă la firma nouă",
+      "workplacePlaceholder": "— alege locul de muncă —",
+      "workplaceNone": "Firma nu are încă locuri de muncă definite",
+      "workplaceOptionalHint": "Opțional. Fără loc de muncă angajatul nu poate fi programat, iar controalele deschise se anulează.",
+      "dateLabel": "Data transferului",
+      "notesLabel": "Observații (opțional)",
+      "hiringExamLabel": "Necesită examen la angajare la noua firmă",
+      "hiringExamHint": "HG 355/2007 cere examen medical la angajare la schimbarea locului de muncă. Creează un control scadent la data transferului. Debifează dacă transferul e o corecție de date sau o restructurare în același grup.",
+      "summaryPrefix": "{name} se mută de la {from} la {to}.",
+      "summaryHistoryKept": "Istoricul medical rămâne în dosar: examinările, fișele semnate, documentele și vaccinările nu se modifică și continuă să afișeze firma de la momentul emiterii.",
+      "recallsMovedHint": "Controalele deschise se mută la noul loc de muncă, cu scadența recalculată din intervalul acestuia. Firma veche nu mai primește notificări.",
+      "recallsCancelledHint": "Controalele periodice deschise se anulează, înlocuite de examenul la angajare. Firma veche nu mai primește notificări.",
+      "submit": "Transferă",
+      "submitting": "Se transferă…",
+      "successToast": "Angajatul a fost transferat.",
+      "historyTitle": "Transferuri între firme",
+      "historyLine": "Transferat de la {from} la {to}",
+      "historyHiringExam": "cu examen la angajare"
     }
   },
   "acceptInvite": {

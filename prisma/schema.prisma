@@ -229,6 +229,9 @@ enum AuditAction {
   // A signed fișă rectified in place: same number, same signing date, with
   // the old and new values kept in examination_amendments.
   amend
+  // An employee moved from one client company to another:
+  // see employee_company_transfers for the from/to pair.
+  transfer
   login
   logout
   export
@@ -321,6 +324,7 @@ model Tenant {
   webhookEndpoints    WebhookEndpoint[]
   importStagedFiles   ImportStagedFile[]
   workSites           WorkSite[]
+  employeeCompanyTransfers EmployeeCompanyTransfer[]
 
   @@map("tenants")
   @@index([slug])
@@ -422,6 +426,7 @@ model User {
   hrAssignments           CompanyHrAssignment[]
   apiKeys                 ApiKey[]
   importStagedFiles       ImportStagedFile[]
+  employeeCompanyTransfers EmployeeCompanyTransfer[]
 
   @@map("users")
   @@index([tenantId])
@@ -499,6 +504,8 @@ model Company {
   invoiceItems        InvoiceItem[]
   medicalEvents       MedicalEvent[]
   employees           Employee[]      @relation("EmployeeCompany")
+  transfersFrom       EmployeeCompanyTransfer[] @relation("TransferFromCompany")
+  transfersTo         EmployeeCompanyTransfer[] @relation("TransferToCompany")
   hrAssignments       CompanyHrAssignment[]
   intermediary        Intermediary?   @relation(fields: [intermediaryId], references: [id])
 
@@ -978,6 +985,7 @@ model Employee {
   recalls                     Recall[]
   mergedInto                  Employee?                       @relation("EmployeeMerge", fields: [mergedIntoId], references: [id])
   mergedFrom                  Employee[]                      @relation("EmployeeMerge")
+  companyTransfers            EmployeeCompanyTransfer[]
 
   @@map("employees")
   @@index([tenantId])
@@ -1015,6 +1023,56 @@ model EmployeeWorkplaceAssignment {
   @@index([employeeId, isCurrent])
   @@index([workplaceId])
 }
+
+/// One recorded move of an employee from one client company to another.
+///
+/// Why a dedicated table instead of deriving the move from the workplace
+/// assignment history: a transfer can happen when the employee had no
+/// workplace at the old company, or when the new company has no workplaces
+/// defined yet. In both cases there is no assignment pair to derive
+/// "from -> to" from, and the professional-route history would show nothing.
+/// This row always exists, so the history is explicit rather than inferred.
+///
+/// Nothing medical lives here. Examinations, signed fise, documents and
+/// vaccinations are never touched by a transfer: each one keeps the company
+/// it was issued under, through its own `workplace` snapshot.
+model EmployeeCompanyTransfer {
+  id                 String    @id @default(uuid()) @db.Uuid
+  tenantId           String    @map("tenant_id") @db.Uuid
+  employeeId         String    @map("employee_id") @db.Uuid
+
+  /// Null when the employee had no company before the transfer.
+  fromCompanyId      String?   @map("from_company_id") @db.Uuid
+  toCompanyId        String    @map("to_company_id") @db.Uuid
+
+  /// Effective date of the move, as entered by the practitioner. Also the
+  /// end date written on the previous workplace assignment.
+  transferDate       DateTime  @map("transfer_date") @db.Date
+
+  /// Free-text note from the dialog. Practitioner-authored, so it is never
+  /// exposed in the HR portal.
+  notes              String?
+
+  /// Whether the practitioner asked for a hiring examination at the new
+  /// company (HG 355/2007). Recorded so the history explains why an
+  /// `angajare` recall appeared on the transfer date.
+  requiredHiringExam Boolean   @default(false) @map("required_hiring_exam")
+
+  userId             String    @map("user_id") @db.Uuid
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  tenant             Tenant    @relation(fields: [tenantId], references: [id])
+  employee           Employee  @relation(fields: [employeeId], references: [id])
+  fromCompany        Company?  @relation("TransferFromCompany", fields: [fromCompanyId], references: [id])
+  toCompany          Company   @relation("TransferToCompany", fields: [toCompanyId], references: [id])
+  user               User      @relation(fields: [userId], references: [id])
+
+  @@map("employee_company_transfers")
+  @@index([tenantId, employeeId, transferDate])
+  @@index([tenantId, fromCompanyId])
+  @@index([tenantId, toCompanyId])
+}
+
 
 // ============================================================================
 // EXAMINATIONS
