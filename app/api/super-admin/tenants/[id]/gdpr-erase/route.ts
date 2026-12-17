@@ -1,6 +1,7 @@
 import { type NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { getApiUser } from '@/lib/auth'
+import { runInBackground } from '@/lib/background'
 import { createServiceClient } from '@/lib/supabase/admin'
 
 interface Ctx { params: Promise<{ id: string }> }
@@ -119,8 +120,13 @@ export async function POST(_req: NextRequest, ctx: Ctx) {
       return { employeeResult, userResult, contactResult, examinationResult }
     })
 
-  // Purge storage objects — fire-and-forget; failure doesn't roll back the anonymisation
-  void purgeStorageForTenant(id)
+  // Purge storage objects — off the response path; failure doesn't roll back
+  // the anonymisation. This MUST run through runInBackground: as a bare
+  // `void` promise it was frozen along with the response on Vercel, so the
+  // paginated purge below usually never got past its first await and the
+  // files survived an erase that reported success. Leaving PII in storage
+  // after a GDPR erase is the one failure here that actually matters.
+  runInBackground(() => purgeStorageForTenant(id), 'gdpr storage purge')
 
   return NextResponse.json({
     ok: true,

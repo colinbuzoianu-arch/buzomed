@@ -1,5 +1,6 @@
 import type { NextRequest } from 'next/server'
 import { createHash } from 'crypto'
+import { runInBackground } from '@/lib/background'
 import { prisma } from '@/lib/prisma'
 
 export async function getApiUserFromKey(
@@ -19,10 +20,18 @@ export async function getApiUserFromKey(
   if (key.revokedAt) return null
   if (key.expiresAt && key.expiresAt < new Date()) return null
 
-  void prisma.apiKey.update({
-    where: { id: key.id },
-    data: { lastUsedAt: new Date() },
-  }).catch(() => {})
+  // Touch lastUsedAt without making the caller wait. This runs on nearly
+  // every API-key request, so it must stay off the response path — but a
+  // bare `void` here meant the write was frozen with the response on Vercel
+  // and frequently never landed, leaving lastUsedAt stale.
+  //
+  // The timestamp is taken now rather than inside the task: it records when
+  // the key was used, not when the background write happened to run.
+  const lastUsedAt = new Date()
+  runInBackground(
+    () => prisma.apiKey.update({ where: { id: key.id }, data: { lastUsedAt } }),
+    'api-key last-used'
+  )
 
   return { tenantId: key.tenantId, scopes: key.scopes, keyId: key.id }
 }

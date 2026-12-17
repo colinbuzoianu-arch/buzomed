@@ -39,7 +39,10 @@ export async function POST(_req: NextRequest, ctx: Ctx) {
   })
 
   // Don't block the response on email send — a transient failure here
-  // shouldn't fail the payment-marking action itself.
+  // shouldn't fail the payment-marking action itself. It goes through
+  // runInBackground rather than a bare `void` so the function stays alive
+  // until Brevo has accepted it: a dropped payment confirmation is visible
+  // to the customer, and nothing retries it.
   const recipientEmail = invoice.snapshotTenantEmail ?? invoice.tenant.email
   if (recipientEmail && updated.paidAt) {
     const content = renderPaymentConfirmedEmail({
@@ -50,12 +53,15 @@ export async function POST(_req: NextRequest, ctx: Ctx) {
       paidAt: updated.paidAt,
       unsubscribeUrl: generateUnsubscribeUrl(recipientEmail),
     })
-    void sendEmail({
-      to: { email: recipientEmail, name: invoice.tenant.name },
-      content,
-      tenantId: updated.tenantId,
-      tags: ['platform-invoice-paid'],
-    })
+    runInBackground(
+      () => sendEmail({
+        to: { email: recipientEmail, name: invoice.tenant.name },
+        content,
+        tenantId: updated.tenantId,
+        tags: ['platform-invoice-paid'],
+      }),
+      'email platform-invoice-paid'
+    )
   }
 
   const { ipAddress, userAgent } = getRequestMeta(_req)
