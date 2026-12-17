@@ -7,6 +7,7 @@ import { upsertRecallFromExamination } from '@/lib/recalls/upsert-from-examinati
 import { writeAuditLog, getClientIp } from '@/lib/audit/log'
 import { deliverWebhook } from '@/lib/webhooks/deliver'
 import { logSystemError } from '@/lib/system-log/error-log'
+import { runInBackground } from '@/lib/background'
 
 /**
  * Sign an examination. This is the legal commitment point — fișa de
@@ -174,15 +175,22 @@ export async function POST(request: NextRequest, ctx: RouteContext) {
     ipAddress: getClientIp(request),
   })
 
-  void deliverWebhook(auth.user.tenantId, 'examination.signed', {
-    examinationId: id,
-    examinationNumber: updated.examinationNumber,
-    employeeId: updated.employeeId,
-    employeeName: `${updated.employee.firstName} ${updated.employee.lastName}`,
-    verdict: updated.verdict,
-    signedAt: updated.signedAt,
-    nextExaminationDueDate: updated.nextExaminationDueDate,
-  })
+  // Read out of `auth.user` eagerly: the background task runs after this
+  // handler has returned, and the tenantId narrowing from the guard above
+  // does not survive into the closure.
+  const webhookTenantId = auth.user.tenantId
+  runInBackground(
+    () => deliverWebhook(webhookTenantId, 'examination.signed', {
+      examinationId: id,
+      examinationNumber: updated.examinationNumber,
+      employeeId: updated.employeeId,
+      employeeName: `${updated.employee.firstName} ${updated.employee.lastName}`,
+      verdict: updated.verdict,
+      signedAt: updated.signedAt,
+      nextExaminationDueDate: updated.nextExaminationDueDate,
+    }),
+    'webhook examination.signed'
+  )
 
   return NextResponse.json({ examination: updated })
   } catch (err) {
@@ -192,13 +200,16 @@ export async function POST(request: NextRequest, ctx: RouteContext) {
         { status: 409 }
       )
     }
-    void logSystemError({
-      tenantId: auth.user.tenantId,
-      route: '/api/examinations/[id]/sign',
-      method: 'POST',
-      error: err,
-      context: { examinationId: id },
-    })
+    runInBackground(
+      () => logSystemError({
+        tenantId: auth.user.tenantId,
+        route: '/api/examinations/[id]/sign',
+        method: 'POST',
+        error: err,
+        context: { examinationId: id },
+      }),
+      'system-error'
+    )
     return NextResponse.json({ error: 'internal_error' }, { status: 500 })
   }
 }

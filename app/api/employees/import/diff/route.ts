@@ -1,5 +1,6 @@
 import { type NextRequest, NextResponse } from 'next/server'
 import { getApiUser } from '@/lib/auth'
+import { runInBackground } from '@/lib/background'
 import { isCnpEncryptionConfigured } from '@/lib/crypto/cnp-cipher'
 import { hashCnp } from '@/lib/crypto/cnp-hash'
 import { validateCnp } from '@/lib/crypto/cnp-validation'
@@ -329,12 +330,15 @@ export async function POST(request: NextRequest) {
       unchanged,
     })
   } catch (err) {
-    void logSystemError({
-      tenantId: auth.user.tenantId,
-      route: '/api/employees/import/diff',
-      method: 'POST',
-      error: err,
-    })
+    runInBackground(
+      () => logSystemError({
+        tenantId: auth.user.tenantId,
+        route: '/api/employees/import/diff',
+        method: 'POST',
+        error: err,
+      }),
+      'system-error'
+    )
     return NextResponse.json({ error: 'internal_error' }, { status: 500 })
   }
 }

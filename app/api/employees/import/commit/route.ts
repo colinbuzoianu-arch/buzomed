@@ -2,6 +2,7 @@ import type { Prisma } from '@prisma/client'
 import { type NextRequest, NextResponse } from 'next/server'
 import { getRequestMeta, writeAuditLog } from '@/lib/audit/log'
 import { getApiUser } from '@/lib/auth'
+import { runInBackground } from '@/lib/background'
 import { encryptCnp, isCnpEncryptionConfigured } from '@/lib/crypto/cnp-cipher'
 import { hashCnp } from '@/lib/crypto/cnp-hash'
 import { validateCnp } from '@/lib/crypto/cnp-validation'
@@ -264,13 +265,16 @@ export async function POST(request: NextRequest) {
       return tenantSalt
     } catch (err) {
       saltError = true
-      void logSystemError({
-        tenantId,
-        route: '/api/employees/import/commit',
-        method: 'POST',
-        error: err,
-        context: { phase: 'tenant_salt' }, // never includes a CNP
-      })
+      runInBackground(
+        () => logSystemError({
+          tenantId,
+          route: '/api/employees/import/commit',
+          method: 'POST',
+          error: err,
+          context: { phase: 'tenant_salt' }, // never includes a CNP
+        }),
+        'system-error'
+      )
       return null
     }
   }
@@ -827,17 +831,20 @@ export async function POST(request: NextRequest) {
         }
 
         // One audit entry per updated employee, old → new (never any CNP).
-        void writeAuditLog({
-          tenantId,
-          userId,
-          action: 'update',
-          entityType: 'employee',
-          entityId: upd.employeeId,
-          entitySummary: `Actualizat din import „${fileName ?? 'fișier'}" — ${upd.changedFields.join(', ')}`,
-          changes: { importJobId, fields: upd.auditChanges },
-          ipAddress: requestMeta.ipAddress,
-          userAgent: requestMeta.userAgent,
-        })
+        runInBackground(
+          () => writeAuditLog({
+            tenantId,
+            userId,
+            action: 'update',
+            entityType: 'employee',
+            entityId: upd.employeeId,
+            entitySummary: `Actualizat din import „${fileName ?? 'fișier'}" — ${upd.changedFields.join(', ')}`,
+            changes: { importJobId, fields: upd.auditChanges },
+            ipAddress: requestMeta.ipAddress,
+            userAgent: requestMeta.userAgent,
+          }),
+          'audit update employee'
+        )
 
         results.push({
           rowNumber: row.rowNumber,
@@ -991,13 +998,16 @@ export async function POST(request: NextRequest) {
         rowNumber: row.rowNumber,
         error: (err as Error).message,
       })
-      void logSystemError({
-        tenantId,
-        route: '/api/employees/import/commit',
-        method: 'POST',
-        error: err,
-        context: { rowNumber: row.rowNumber, rowCount: rows.length },
-      })
+      runInBackground(
+        () => logSystemError({
+          tenantId,
+          route: '/api/employees/import/commit',
+          method: 'POST',
+          error: err,
+          context: { rowNumber: row.rowNumber, rowCount: rows.length },
+        }),
+        'system-error'
+      )
       const code = (err as { code?: string }).code
       results.push({
         rowNumber: row.rowNumber,

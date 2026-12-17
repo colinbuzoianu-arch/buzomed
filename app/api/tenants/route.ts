@@ -12,6 +12,7 @@ import { sendEmail } from '@/lib/email'
 import { generateUnsubscribeUrl } from '@/lib/email/suppression'
 import { renderTrialWelcomeEmail } from '@/lib/email/templates/subscription/trial-welcome'
 import { writeAuditLog, getRequestMeta } from '@/lib/audit/log'
+import { runInBackground } from '@/lib/background'
 
 export async function POST(request: Request) {
   // Only super admins can create tenants
@@ -233,16 +234,19 @@ export async function POST(request: Request) {
   }
 
   const { ipAddress, userAgent } = getRequestMeta(request)
-  void writeAuditLog({
-    tenantId: null,
-    userId: actor.id,
-    action: 'create',
-    entityType: 'tenant',
-    entityId: tenantResult.tenant.id,
-    entitySummary: tenantResult.tenant.name,
-    ipAddress,
-    userAgent,
-  })
+  runInBackground(
+    () => writeAuditLog({
+      tenantId: null,
+      userId: actor.id,
+      action: 'create',
+      entityType: 'tenant',
+      entityId: tenantResult.tenant.id,
+      entitySummary: tenantResult.tenant.name,
+      ipAddress,
+      userAgent,
+    }),
+    'audit create tenant'
+  )
 
   // Send the invitation email. This happens OUTSIDE the transaction
   // because:

@@ -4,6 +4,7 @@ import { prisma } from '@/lib/prisma'
 import { asObject, optionalString } from '@/lib/validation'
 import { getRequestMeta, writeAuditLog } from '@/lib/audit/log'
 import { updateCabinetAddress } from '@/lib/tenants/update-cabinet-address'
+import { runInBackground } from '@/lib/background'
 
 interface Ctx {
   params: Promise<{ id: string }>
@@ -97,17 +98,20 @@ export async function PATCH(request: NextRequest, ctx: Ctx) {
     }
     if (Object.keys(changes).length > 0) {
       const { ipAddress, userAgent } = getRequestMeta(request)
-      void writeAuditLog({
-        tenantId: id,
-        userId: auth.user.id,
-        action: 'update',
-        entityType: 'tenant',
-        entityId: id,
-        entitySummary: tenant.name,
-        changes: { cabinetDetails: changes },
-        ipAddress,
-        userAgent,
-      })
+      runInBackground(
+        () => writeAuditLog({
+          tenantId: id,
+          userId: auth.user.id,
+          action: 'update',
+          entityType: 'tenant',
+          entityId: id,
+          entitySummary: tenant.name,
+          changes: { cabinetDetails: changes },
+          ipAddress,
+          userAgent,
+        }),
+        'audit update tenant'
+      )
     }
   }
 

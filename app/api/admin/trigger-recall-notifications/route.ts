@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { requireRole } from '@/lib/auth'
+import { runInBackground } from '@/lib/background'
 import { sendDueRecallNotifications } from '@/lib/recalls/send-due-notifications'
 import { logSystemError } from '@/lib/system-log/error-log'
 
@@ -16,12 +17,15 @@ export async function POST() {
     const result = await sendDueRecallNotifications()
     return NextResponse.json(result)
   } catch (err) {
-    void logSystemError({
-      route: '/api/admin/trigger-recall-notifications',
-      method: 'POST',
-      error: err,
-      context: { triggeredBy: 'super_admin_manual' },
-    })
+    runInBackground(
+      () => logSystemError({
+        route: '/api/admin/trigger-recall-notifications',
+        method: 'POST',
+        error: err,
+        context: { triggeredBy: 'super_admin_manual' },
+      }),
+      'system-error'
+    )
     return NextResponse.json({ error: 'internal_error' }, { status: 500 })
   }
 }

@@ -1,4 +1,5 @@
 import { writeAuditLog } from '@/lib/audit/log'
+import { runInBackground } from '@/lib/background'
 import { prisma } from '@/lib/prisma'
 
 /**
@@ -153,17 +154,20 @@ export async function updateCabinetAddress(
   }
 
   if (Object.keys(changes).length > 0) {
-    void writeAuditLog({
-      tenantId,
-      userId: actorUserId,
-      action: 'update',
-      entityType: 'tenant',
-      entityId: tenantId,
-      entitySummary: result.tenantName,
-      changes: { cabinetAddress: changes },
-      ipAddress,
-      userAgent,
-    })
+    runInBackground(
+      () => writeAuditLog({
+        tenantId,
+        userId: actorUserId,
+        action: 'update',
+        entityType: 'tenant',
+        entityId: tenantId,
+        entitySummary: result.tenantName,
+        changes: { cabinetAddress: changes },
+        ipAddress,
+        userAgent,
+      }),
+      'audit update tenant'
+    )
   }
 
   return result.after

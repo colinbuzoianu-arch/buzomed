@@ -7,6 +7,7 @@ import type { WorkAssignmentReason } from '@prisma/client'
 import { deliverEmployeeUpdatedWebhook } from '@/lib/webhooks/employee-webhook'
 import { logSystemError } from '@/lib/system-log/error-log'
 import { runInBatches } from '@/lib/batch-parallel'
+import { runInBackground } from '@/lib/background'
 
 const VALID_REASONS: WorkAssignmentReason[] = [
   'hired', 'promoted', 'transferred', 'role_change', 'department_change', 'other',
@@ -120,18 +121,24 @@ async function assignOneEmployee(params: {
         },
       })
     })
-    void deliverEmployeeUpdatedWebhook(employeeId, tenantId)
+    runInBackground(
+      () => deliverEmployeeUpdatedWebhook(employeeId, tenantId),
+      'webhook employee.updated'
+    )
     return { employeeId, outcome: 'assigned' }
   } catch (err) {
     const msg = (err as Error).message
     if (msg !== 'employee_not_found') {
-      void logSystemError({
-        tenantId,
-        route: '/api/employees/bulk-assign-workplace',
-        method: 'POST',
-        error: err,
-        context: { employeeId },
-      })
+      runInBackground(
+        () => logSystemError({
+          tenantId,
+          route: '/api/employees/bulk-assign-workplace',
+          method: 'POST',
+          error: err,
+          context: { employeeId },
+        }),
+        'system-error'
+      )
     }
     return {
       employeeId,

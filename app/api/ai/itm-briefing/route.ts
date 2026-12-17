@@ -15,6 +15,7 @@ import { logAiUsage } from '@/lib/ai/usage-log'
 import { canReadTenantData } from '@/lib/permissions/tenant-data'
 import { checkAiRateLimit } from '@/lib/ai/rate-limit'
 import { computeComplianceData } from '@/lib/reports/compliance-data'
+import { runInBackground } from '@/lib/background'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -221,16 +222,23 @@ Reguli:
       aiError = (err as Error).message
       throw err
     } finally {
-      void logAiUsage({
-        tenantId: auth.user.tenantId,
-        userId: auth.user.id,
-        route: '/api/ai/itm-briefing',
-        model: MODEL,
-        usage: aiMessage?.usage ?? null,
-        durationMs: Date.now() - start,
-        success: aiSuccess,
-        errorMessage: aiError,
-      })
+      // `start` is read eagerly here, not inside the background task: the task
+      // runs after the response has been sent, so Date.now() there would report
+      // the response latency plus the background delay instead of the AI call.
+      const durationMs = Date.now() - start
+      runInBackground(
+        () => logAiUsage({
+          tenantId: auth.user.tenantId,
+          userId: auth.user.id,
+          route: '/api/ai/itm-briefing',
+          model: MODEL,
+          usage: aiMessage?.usage ?? null,
+          durationMs,
+          success: aiSuccess,
+          errorMessage: aiError,
+        }),
+        'ai-usage'
+      )
     }
     const message = aiMessage
 

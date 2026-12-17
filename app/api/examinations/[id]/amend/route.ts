@@ -2,6 +2,7 @@ import type { ExaminationVerdict, Prisma } from '@prisma/client'
 import { type NextRequest, NextResponse } from 'next/server'
 import { getClientIp, writeAuditLog } from '@/lib/audit/log'
 import { getApiUser } from '@/lib/auth'
+import { runInBackground } from '@/lib/background'
 import {
   checkAmendable,
   computeAmendmentDiff,
@@ -397,25 +398,31 @@ export async function POST(request: NextRequest, ctx: RouteContext) {
         ipAddress: getClientIp(request),
       })
     } catch (auditErr) {
-      void logSystemError({
-        tenantId,
-        route: '/api/examinations/[id]/amend',
-        method: 'POST',
-        error: auditErr,
-        context: { examinationId: id, stage: 'audit_log' },
-      })
+      runInBackground(
+        () => logSystemError({
+          tenantId,
+          route: '/api/examinations/[id]/amend',
+          method: 'POST',
+          error: auditErr,
+          context: { examinationId: id, stage: 'audit_log' },
+        }),
+        'system-error'
+      )
     }
 
-    void deliverWebhook(tenantId, 'examination.amended', {
-      examinationId: id,
-      examinationNumber: existing.examinationNumber,
-      employeeId: existing.employeeId,
-      changedFields,
-      verdict: newVerdict,
-      amendedAt: now.toISOString(),
-      reasonCode,
-      reasonText,
-    })
+    runInBackground(
+      () => deliverWebhook(tenantId, 'examination.amended', {
+        examinationId: id,
+        examinationNumber: existing.examinationNumber,
+        employeeId: existing.employeeId,
+        changedFields,
+        verdict: newVerdict,
+        amendedAt: now.toISOString(),
+        reasonCode,
+        reasonText,
+      }),
+      'webhook examination.amended'
+    )
 
     return NextResponse.json({
       ok: true,
@@ -443,13 +450,16 @@ export async function POST(request: NextRequest, ctx: RouteContext) {
         { status: 409 }
       )
     }
-    void logSystemError({
-      tenantId,
-      route: '/api/examinations/[id]/amend',
-      method: 'POST',
-      error: err,
-      context: { examinationId: id },
-    })
+    runInBackground(
+      () => logSystemError({
+        tenantId,
+        route: '/api/examinations/[id]/amend',
+        method: 'POST',
+        error: err,
+        context: { examinationId: id },
+      }),
+      'system-error'
+    )
     return NextResponse.json({ error: 'internal_error' }, { status: 500 })
   }
 }

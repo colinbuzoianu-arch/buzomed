@@ -4,6 +4,7 @@ import { getApiUser } from '@/lib/auth'
 import { asObject } from '@/lib/validation'
 import { createPlatformInvoiceForTenant } from '@/lib/platform/invoice-numbering'
 import { writeAuditLog, getRequestMeta } from '@/lib/audit/log'
+import { runInBackground } from '@/lib/background'
 
 const MONTHS_RO = [
   'ianuarie', 'februarie', 'martie', 'aprilie', 'mai', 'iunie',
@@ -100,16 +101,19 @@ export async function POST(request: NextRequest) {
   })
 
   const { ipAddress, userAgent } = getRequestMeta(request)
-  void writeAuditLog({
-    tenantId: null,
-    userId: check.user.id,
-    action: 'create',
-    entityType: 'platform_invoice',
-    entityId: invoice.id,
-    entitySummary: `${invoice.invoiceNumber} — ${tenant.name} (${billingPeriod})`,
-    ipAddress,
-    userAgent,
-  })
+  runInBackground(
+    () => writeAuditLog({
+      tenantId: null,
+      userId: check.user.id,
+      action: 'create',
+      entityType: 'platform_invoice',
+      entityId: invoice.id,
+      entitySummary: `${invoice.invoiceNumber} — ${tenant.name} (${billingPeriod})`,
+      ipAddress,
+      userAgent,
+    }),
+    'audit create platform_invoice'
+  )
 
   return NextResponse.json({ invoice }, { status: 201 })
 }

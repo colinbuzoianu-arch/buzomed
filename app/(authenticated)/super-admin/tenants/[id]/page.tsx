@@ -28,6 +28,7 @@ import { SubscriptionActions } from './subscription-actions'
 import { formatDate } from '@/lib/format-date'
 import { formatBillingLabel } from '@/lib/subscription'
 import { Breadcrumbs } from '@/components/ui/breadcrumbs'
+import { runInBackground } from '@/lib/background'
 
 interface PageProps {
   params: Promise<{ id: string }>
@@ -87,14 +88,17 @@ export default async function TenantDetailPage({ params }: PageProps) {
     })
   )
 
-  void writeAuditLog({
-    tenantId: null,
-    userId: actor.id,
-    action: 'read',
-    entityType: 'tenant',
-    entityId: tenant.id,
-    entitySummary: tenant.name,
-  })
+  runInBackground(
+    () => writeAuditLog({
+      tenantId: null,
+      userId: actor.id,
+      action: 'read',
+      entityType: 'tenant',
+      entityId: tenant.id,
+      entitySummary: tenant.name,
+    }),
+    'audit read tenant'
+  )
 
   // Activity metrics — moved into TenantActivityDashboard below (streams in
   // behind its own Suspense boundary; isolated from everything else on this

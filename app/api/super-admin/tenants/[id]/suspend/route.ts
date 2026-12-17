@@ -3,6 +3,7 @@ import { prisma } from '@/lib/prisma'
 import { getApiUser } from '@/lib/auth'
 import { sendEmail } from '@/lib/email'
 import { writeAuditLog, getRequestMeta } from '@/lib/audit/log'
+import { runInBackground } from '@/lib/background'
 
 interface Ctx { params: Promise<{ id: string }> }
 
@@ -31,17 +32,20 @@ export async function POST(request: NextRequest, ctx: Ctx) {
   })
 
   const { ipAddress, userAgent } = getRequestMeta(request)
-  void writeAuditLog({
-    tenantId: null,
-    userId: auth.user.id,
-    action: 'update',
-    entityType: 'tenant',
-    entityId: id,
-    entitySummary: tenant.name,
-    changes: { subscriptionStatus: { from: tenant.subscriptionStatus, to: 'suspended' }, reason },
-    ipAddress,
-    userAgent,
-  })
+  runInBackground(
+    () => writeAuditLog({
+      tenantId: null,
+      userId: auth.user.id,
+      action: 'update',
+      entityType: 'tenant',
+      entityId: id,
+      entitySummary: tenant.name,
+      changes: { subscriptionStatus: { from: tenant.subscriptionStatus, to: 'suspended' }, reason },
+      ipAddress,
+      userAgent,
+    }),
+    'audit update tenant'
+  )
 
   if (tenant.email) {
     await sendEmail({

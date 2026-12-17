@@ -4,6 +4,7 @@ import { sendEmail } from '@/lib/email'
 import { logSystemError } from '@/lib/system-log/error-log'
 import { startCronRun, finishCronRun } from '@/lib/cron/run-log'
 import { renderAdminMonthlyInvoiceReminderEmail } from '@/lib/email/templates/subscription/admin-monthly-invoice-reminder'
+import { runInBackground } from '@/lib/background'
 
 const APP_URL = process.env.NEXT_PUBLIC_APP_URL ?? 'https://app.buzomed.com'
 const ADMIN_EMAIL = 'hello@buzomed.com'
@@ -89,11 +90,14 @@ export async function POST(request: NextRequest) {
       status: 'failed',
       errorMessage: (err as Error).message,
     })
-    void logSystemError({
-      route: '/api/cron/monthly-invoice-reminder',
-      method: 'POST',
-      error: err,
-    })
+    runInBackground(
+      () => logSystemError({
+        route: '/api/cron/monthly-invoice-reminder',
+        method: 'POST',
+        error: err,
+      }),
+      'system-error'
+    )
     return NextResponse.json({ error: 'internal_error' }, { status: 500 })
   }
 }

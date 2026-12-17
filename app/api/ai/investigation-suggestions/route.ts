@@ -20,6 +20,7 @@ import { canWriteClinical } from '@/lib/permissions/tenant-data'
 import { checkAiRateLimit } from '@/lib/ai/rate-limit'
 import { prisma } from '@/lib/prisma'
 import { parseRiskProfile, RISK_PROFILE_SCHEMA } from '@/lib/workplaces/risk-profile'
+import { runInBackground } from '@/lib/background'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -261,16 +262,23 @@ export async function POST(request: NextRequest) {
       aiError = (err as Error).message
       throw err
     } finally {
-      void logAiUsage({
-        tenantId: auth.user.tenantId,
-        userId: auth.user.id,
-        route: '/api/ai/investigation-suggestions',
-        model: MODEL,
-        usage: aiMessage?.usage ?? null,
-        durationMs: Date.now() - start,
-        success: aiSuccess,
-        errorMessage: aiError,
-      })
+      // `start` is read eagerly here, not inside the background task: the task
+      // runs after the response has been sent, so Date.now() there would report
+      // the response latency plus the background delay instead of the AI call.
+      const durationMs = Date.now() - start
+      runInBackground(
+        () => logAiUsage({
+          tenantId: auth.user.tenantId,
+          userId: auth.user.id,
+          route: '/api/ai/investigation-suggestions',
+          model: MODEL,
+          usage: aiMessage?.usage ?? null,
+          durationMs,
+          success: aiSuccess,
+          errorMessage: aiError,
+        }),
+        'ai-usage'
+      )
     }
     const message = aiMessage
 

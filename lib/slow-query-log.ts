@@ -51,6 +51,21 @@ export async function persistSlowQuery(entry: {
   }
 }
 
+// Statements whose measured duration reflects connection acquisition, pool
+// wait, or (on Vercel) frozen-function time rather than any real query cost.
+// Logging them buries the genuinely slow queries under noise: a `BEGIN` that
+// "took" 131 s says nothing about the database.
+const NOISE_QUERY = /^\s*(BEGIN|COMMIT|ROLLBACK|DEALLOCATE ALL|SELECT 1)\s*;?\s*$/i
+
+/**
+ * True for transaction-control / keepalive statements that should never be
+ * recorded as slow queries. Anchored to the whole statement, so a real query
+ * that merely starts with one of these words (`SELECT 1 FROM x`) is kept.
+ */
+export function isNoiseQuery(query: string): boolean {
+  return NOISE_QUERY.test(query)
+}
+
 /** Strips literal parameter values from a query string, keeping the shape. */
 export function redactQuery(query: string): string {
   return query

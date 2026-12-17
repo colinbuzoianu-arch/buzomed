@@ -5,6 +5,7 @@ import { canWriteAdministrative } from '@/lib/permissions/tenant-data'
 import { asObject } from '@/lib/validation'
 import { writeAuditLog } from '@/lib/audit/log'
 import { deliverEmployeeUpdatedWebhook } from '@/lib/webhooks/employee-webhook'
+import { runInBackground } from '@/lib/background'
 
 /**
  * POST /api/employees/merge
@@ -161,7 +162,10 @@ export async function POST(request: NextRequest) {
     entitySummary: `Angajat arhivat prin combinare în ${targetName}`,
   })
 
-  void deliverEmployeeUpdatedWebhook(targetEmployeeId, tenantId)
+  runInBackground(
+    () => deliverEmployeeUpdatedWebhook(targetEmployeeId, tenantId),
+    'webhook employee.updated'
+  )
 
   return NextResponse.json({
     targetEmployeeId,

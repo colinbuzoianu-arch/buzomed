@@ -4,6 +4,7 @@ import { getApiUser } from '@/lib/auth'
 import { asObject, optionalString, optionalDate } from '@/lib/validation'
 import { createPlatformInvoiceForTenant } from '@/lib/platform/invoice-numbering'
 import { writeAuditLog, getRequestMeta } from '@/lib/audit/log'
+import { runInBackground } from '@/lib/background'
 
 async function requireSuperAdmin(request: NextRequest) {
   const auth = await getApiUser()
@@ -89,16 +90,19 @@ export async function POST(request: NextRequest) {
   })
 
   const { ipAddress, userAgent } = getRequestMeta(request)
-  void writeAuditLog({
-    tenantId: null,
-    userId: check.user.id,
-    action: 'create',
-    entityType: 'platform_invoice',
-    entityId: invoice.id,
-    entitySummary: `${invoice.invoiceNumber} — ${tenant.name}`,
-    ipAddress,
-    userAgent,
-  })
+  runInBackground(
+    () => writeAuditLog({
+      tenantId: null,
+      userId: check.user.id,
+      action: 'create',
+      entityType: 'platform_invoice',
+      entityId: invoice.id,
+      entitySummary: `${invoice.invoiceNumber} — ${tenant.name}`,
+      ipAddress,
+      userAgent,
+    }),
+    'audit create platform_invoice'
+  )
 
   return NextResponse.json({ invoice }, { status: 201 })
 }

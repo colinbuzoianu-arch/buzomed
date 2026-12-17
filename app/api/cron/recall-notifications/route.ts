@@ -2,6 +2,7 @@ import { type NextRequest, NextResponse } from 'next/server'
 import { sendDueRecallNotifications } from '@/lib/recalls/send-due-notifications'
 import { logSystemError } from '@/lib/system-log/error-log'
 import { startCronRun, finishCronRun } from '@/lib/cron/run-log'
+import { runInBackground } from '@/lib/background'
 
 /**
  * POST /api/cron/recall-notifications
@@ -35,11 +36,14 @@ export async function POST(request: NextRequest) {
       status: 'failed',
       errorMessage: (err as Error).message,
     })
-    void logSystemError({
-      route: '/api/cron/recall-notifications',
-      method: 'POST',
-      error: err,
-    })
+    runInBackground(
+      () => logSystemError({
+        route: '/api/cron/recall-notifications',
+        method: 'POST',
+        error: err,
+      }),
+      'system-error'
+    )
     return NextResponse.json({ error: 'internal_error' }, { status: 500 })
   }
 }

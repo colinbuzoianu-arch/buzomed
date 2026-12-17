@@ -12,6 +12,7 @@ import { renderAdminPastDueAlertEmail } from '@/lib/email/templates/subscription
 import { renderAdminTrialUnconvertedAlertEmail } from '@/lib/email/templates/subscription/admin-trial-unconverted-alert'
 import { renderInvoiceDueSoonEmail } from '@/lib/email/templates/platform-invoice/invoice-due-soon'
 import { renderInvoiceOverdueEmail } from '@/lib/email/templates/platform-invoice/invoice-overdue'
+import { runInBackground } from '@/lib/background'
 
 const APP_URL = process.env.NEXT_PUBLIC_APP_URL ?? 'https://app.buzomed.com'
 const BILLING_URL = `${APP_URL}/settings/billing`
@@ -293,11 +294,14 @@ export async function POST(request: NextRequest) {
       status: 'failed',
       errorMessage: (err as Error).message,
     })
-    void logSystemError({
-      route: '/api/cron/subscription-check',
-      method: 'POST',
-      error: err,
-    })
+    runInBackground(
+      () => logSystemError({
+        route: '/api/cron/subscription-check',
+        method: 'POST',
+        error: err,
+      }),
+      'system-error'
+    )
     return NextResponse.json({ error: 'internal_error' }, { status: 500 })
   }
 }

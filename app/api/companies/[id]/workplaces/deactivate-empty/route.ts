@@ -4,6 +4,7 @@ import { getApiUser } from '@/lib/auth'
 import { getRequestMeta, writeAuditLog } from '@/lib/audit/log'
 import { canReadTenantData, canWriteAdministrative } from '@/lib/permissions/tenant-data'
 import { formatWorkplaceLabel } from '@/lib/workplaces/format'
+import { runInBackground } from '@/lib/background'
 
 /**
  * Admin maintenance action (spec §7): find the company's active workplaces
@@ -102,17 +103,20 @@ export async function POST(request: NextRequest, ctx: RouteContext) {
   })
 
   const { ipAddress, userAgent } = getRequestMeta(request)
-  void writeAuditLog({
-    tenantId: auth.user.tenantId,
-    userId: auth.user.id,
-    action: 'update',
-    entityType: 'company',
-    entityId: companyId,
-    entitySummary: `Dezactivat ${ids.length} loc(uri) de muncă fără angajați activi`,
-    changes: { deactivatedWorkplaceIds: ids },
-    ipAddress,
-    userAgent,
-  })
+  runInBackground(
+    () => writeAuditLog({
+      tenantId: auth.user.tenantId,
+      userId: auth.user.id,
+      action: 'update',
+      entityType: 'company',
+      entityId: companyId,
+      entitySummary: `Dezactivat ${ids.length} loc(uri) de muncă fără angajați activi`,
+      changes: { deactivatedWorkplaceIds: ids },
+      ipAddress,
+      userAgent,
+    }),
+    'audit update company'
+  )
 
   return NextResponse.json({
     deactivated: ids.length,

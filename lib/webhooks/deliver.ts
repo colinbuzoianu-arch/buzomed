@@ -5,6 +5,7 @@ import type { WebhookEvent, WebhookPayload } from './events'
 import { logSystemError } from '@/lib/system-log/error-log'
 import { assertSafeWebhookUrl, SSRF_BLOCK_MESSAGES } from './url-guard'
 import { runInBatches } from '@/lib/batch-parallel'
+import { runInBackground } from '@/lib/background'
 
 type WebhookEndpointRow = { id: string; url: string; secretEncrypted: string }
 
@@ -92,12 +93,15 @@ async function deliverToEndpoint(
       // Expected SSRF block — record reason, don't noise up system error log
       responseBody = `blocked: ${msg}`
     } else {
-      void logSystemError({
-        route: endpoint.url,
-        method: 'WEBHOOK',
-        error: fetchErr,
-        context: { endpointId: endpoint.id },
-      })
+      runInBackground(
+        () => logSystemError({
+          route: endpoint.url,
+          method: 'WEBHOOK',
+          error: fetchErr,
+          context: { endpointId: endpoint.id },
+        }),
+        'system-error'
+      )
     }
   }
 

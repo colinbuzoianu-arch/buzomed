@@ -5,6 +5,7 @@ import { sendEmail } from '@/lib/email'
 import { generateUnsubscribeUrl } from '@/lib/email/suppression'
 import { renderPaymentConfirmedEmail } from '@/lib/email/templates/platform-invoice/payment-confirmed'
 import { writeAuditLog, getRequestMeta } from '@/lib/audit/log'
+import { runInBackground } from '@/lib/background'
 
 interface Ctx { params: Promise<{ id: string }> }
 
@@ -58,17 +59,20 @@ export async function POST(_req: NextRequest, ctx: Ctx) {
   }
 
   const { ipAddress, userAgent } = getRequestMeta(_req)
-  void writeAuditLog({
-    tenantId: null,
-    userId: auth.user.id,
-    action: 'update',
-    entityType: 'platform_invoice',
-    entityId: id,
-    entitySummary: updated.invoiceNumber,
-    changes: { status: { from: invoice.status, to: 'paid' } },
-    ipAddress,
-    userAgent,
-  })
+  runInBackground(
+    () => writeAuditLog({
+      tenantId: null,
+      userId: auth.user.id,
+      action: 'update',
+      entityType: 'platform_invoice',
+      entityId: id,
+      entitySummary: updated.invoiceNumber,
+      changes: { status: { from: invoice.status, to: 'paid' } },
+      ipAddress,
+      userAgent,
+    }),
+    'audit update platform_invoice'
+  )
 
   return NextResponse.json({ invoice: updated })
 }

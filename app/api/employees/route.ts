@@ -27,6 +27,7 @@ import {
   cnpReasonToIssue,
 } from '@/lib/crypto/cnp-validation'
 import { getOrCreateTenantCnpSalt } from '@/lib/crypto/tenant-salt'
+import { runInBackground } from '@/lib/background'
 
 /**
  * Employee CRUD.
@@ -362,12 +363,15 @@ export async function POST(request: NextRequest) {
     }
   }
 
-  void deliverWebhook(auth.user!.tenantId!, 'employee.created', {
-    employeeId: employee.id,
-    firstName: employee.firstName,
-    lastName: employee.lastName,
-    companyId: data.companyId ?? null,
-  })
+  runInBackground(
+    () => deliverWebhook(auth.user!.tenantId!, 'employee.created', {
+      employeeId: employee.id,
+      firstName: employee.firstName,
+      lastName: employee.lastName,
+      companyId: data.companyId ?? null,
+    }),
+    'webhook employee.created'
+  )
 
   return NextResponse.json({ employee }, { status: 201 })
 }

@@ -2,6 +2,7 @@ import Anthropic from '@anthropic-ai/sdk'
 import { type NextRequest, NextResponse } from 'next/server'
 import { logAiUsage } from '@/lib/ai/usage-log'
 import { getApiUser } from '@/lib/auth'
+import { runInBackground } from '@/lib/background'
 
 // ─── Rate limiter (per userId, 60 messages/hour) ─────────────────────────────
 const rateLimitMap = new Map<string, { count: number; resetAt: number }>()
@@ -535,16 +536,23 @@ export async function POST(request: NextRequest) {
       aiError = (err as Error).message
       throw err
     } finally {
-      void logAiUsage({
-        tenantId: auth.user.tenantId,
-        userId: auth.user.id,
-        route: '/api/iris',
-        model: MODEL,
-        usage: aiResponse?.usage ?? null,
-        durationMs: Date.now() - start,
-        success: aiSuccess,
-        errorMessage: aiError,
-      })
+      // `start` is read eagerly here, not inside the background task: the task
+      // runs after the response has been sent, so Date.now() there would report
+      // the response latency plus the background delay instead of the AI call.
+      const durationMs = Date.now() - start
+      runInBackground(
+        () => logAiUsage({
+          tenantId: auth.user.tenantId,
+          userId: auth.user.id,
+          route: '/api/iris',
+          model: MODEL,
+          usage: aiResponse?.usage ?? null,
+          durationMs,
+          success: aiSuccess,
+          errorMessage: aiError,
+        }),
+        'ai-usage'
+      )
     }
 
     const reply = aiResponse.content[0].type === 'text' ? aiResponse.content[0].text.trim() : ''

@@ -2,6 +2,7 @@ import { type NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { getApiUser } from '@/lib/auth'
 import { writeAuditLog, getRequestMeta } from '@/lib/audit/log'
+import { runInBackground } from '@/lib/background'
 
 interface Ctx { params: Promise<{ id: string }> }
 
@@ -24,16 +25,19 @@ export async function POST(_req: NextRequest, ctx: Ctx) {
   })
 
   const { ipAddress, userAgent } = getRequestMeta(_req)
-  void writeAuditLog({
-    tenantId: null,
-    userId: auth.user.id,
-    action: 'update',
-    entityType: 'tenant',
-    entityId: id,
-    changes: { subscriptionStatus: { from: tenant.subscriptionStatus, to: 'active' } },
-    ipAddress,
-    userAgent,
-  })
+  runInBackground(
+    () => writeAuditLog({
+      tenantId: null,
+      userId: auth.user.id,
+      action: 'update',
+      entityType: 'tenant',
+      entityId: id,
+      changes: { subscriptionStatus: { from: tenant.subscriptionStatus, to: 'active' } },
+      ipAddress,
+      userAgent,
+    }),
+    'audit update tenant'
+  )
 
   return NextResponse.json({ ok: true })
 }

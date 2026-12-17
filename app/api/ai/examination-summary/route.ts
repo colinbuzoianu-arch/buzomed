@@ -19,6 +19,7 @@ import { prisma } from '@/lib/prisma'
 import Anthropic from '@anthropic-ai/sdk'
 import type { ExaminationVerdict } from '@prisma/client'
 import { logAiUsage } from '@/lib/ai/usage-log'
+import { runInBackground } from '@/lib/background'
 
 // ─── In-memory cache (per process, 10-minute TTL) ──────────────────────────
 const summaryCache = new Map<string, {
@@ -331,16 +332,23 @@ Reguli obligatorii:
       aiError = (err as Error).message
       throw err
     } finally {
-      void logAiUsage({
-        tenantId: auth.user.tenantId,
-        userId: auth.user.id,
-        route: '/api/ai/examination-summary',
-        model: MODEL,
-        usage: aiMessage?.usage ?? null,
-        durationMs: Date.now() - start,
-        success: aiSuccess,
-        errorMessage: aiError,
-      })
+      // `start` is read eagerly here, not inside the background task: the task
+      // runs after the response has been sent, so Date.now() there would report
+      // the response latency plus the background delay instead of the AI call.
+      const durationMs = Date.now() - start
+      runInBackground(
+        () => logAiUsage({
+          tenantId: auth.user.tenantId,
+          userId: auth.user.id,
+          route: '/api/ai/examination-summary',
+          model: MODEL,
+          usage: aiMessage?.usage ?? null,
+          durationMs,
+          success: aiSuccess,
+          errorMessage: aiError,
+        }),
+        'ai-usage'
+      )
     }
     const message = aiMessage
 

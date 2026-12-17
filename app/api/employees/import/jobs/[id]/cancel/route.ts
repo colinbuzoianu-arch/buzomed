@@ -1,6 +1,7 @@
 import { type NextRequest, NextResponse } from 'next/server'
 import { getRequestMeta, writeAuditLog } from '@/lib/audit/log'
 import { getApiUser } from '@/lib/auth'
+import { runInBackground } from '@/lib/background'
 import { prisma } from '@/lib/prisma'
 import { logSystemError } from '@/lib/system-log/error-log'
 
@@ -118,16 +119,19 @@ export async function POST(request: NextRequest, ctx: RouteContext) {
     })
 
     const meta = getRequestMeta(request)
-    void writeAuditLog({
-      tenantId,
-      userId: auth.user.id,
-      action: 'delete',
-      entityType: 'import_job',
-      entityId: id,
-      entitySummary: `Anulare import${job.fileName ? ` „${job.fileName}"` : ''} — ${removableIds.length} angajați eliminați, ${keptIds.size} păstrați (cu examinări)`,
-      ipAddress: meta.ipAddress,
-      userAgent: meta.userAgent,
-    })
+    runInBackground(
+      () => writeAuditLog({
+        tenantId,
+        userId: auth.user.id,
+        action: 'delete',
+        entityType: 'import_job',
+        entityId: id,
+        entitySummary: `Anulare import${job.fileName ? ` „${job.fileName}"` : ''} — ${removableIds.length} angajați eliminați, ${keptIds.size} păstrați (cu examinări)`,
+        ipAddress: meta.ipAddress,
+        userAgent: meta.userAgent,
+      }),
+      'audit delete import_job'
+    )
 
     return NextResponse.json({
       status: 'cancelled',
@@ -135,13 +139,16 @@ export async function POST(request: NextRequest, ctx: RouteContext) {
       kept: keptIds.size,
     })
   } catch (err) {
-    void logSystemError({
-      tenantId,
-      route: '/api/employees/import/jobs/[id]/cancel',
-      method: 'POST',
-      error: err,
-      context: { importJobId: id },
-    })
+    runInBackground(
+      () => logSystemError({
+        tenantId,
+        route: '/api/employees/import/jobs/[id]/cancel',
+        method: 'POST',
+        error: err,
+        context: { importJobId: id },
+      }),
+      'system-error'
+    )
     return NextResponse.json({ error: 'internal_error' }, { status: 500 })
   }
 }

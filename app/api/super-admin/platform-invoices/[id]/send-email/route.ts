@@ -8,6 +8,7 @@ import { getPlatformIssuer } from '@/lib/platform/issuer'
 import { PlatformInvoicePdfDocument } from '../pdf/platform-invoice-pdf-document'
 import type { PlatformInvoicePdfData } from '../pdf/platform-invoice-pdf-document'
 import { writeAuditLog, getRequestMeta } from '@/lib/audit/log'
+import { runInBackground } from '@/lib/background'
 
 interface Ctx { params: Promise<{ id: string }> }
 
@@ -111,17 +112,20 @@ export async function POST(_req: NextRequest, ctx: Ctx) {
   }
 
   const { ipAddress, userAgent } = getRequestMeta(_req)
-  void writeAuditLog({
-    tenantId: invoice.tenantId,
-    userId: auth.user.id,
-    action: 'update',
-    entityType: 'platform_invoice',
-    entityId: id,
-    entitySummary: invoice.invoiceNumber,
-    changes: { emailSent: true, recipient: recipientEmail },
-    ipAddress,
-    userAgent,
-  })
+  runInBackground(
+    () => writeAuditLog({
+      tenantId: invoice.tenantId,
+      userId: auth.user.id,
+      action: 'update',
+      entityType: 'platform_invoice',
+      entityId: id,
+      entitySummary: invoice.invoiceNumber,
+      changes: { emailSent: true, recipient: recipientEmail },
+      ipAddress,
+      userAgent,
+    }),
+    'audit update platform_invoice'
+  )
 
   return NextResponse.json({ ok: true, messageId: result.messageId })
 }

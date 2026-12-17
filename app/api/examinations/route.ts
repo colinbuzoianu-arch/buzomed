@@ -1,6 +1,7 @@
 import type { ExaminationRequestSource, ExaminationStatus, Prisma } from '@prisma/client'
 import { type NextRequest, NextResponse } from 'next/server'
 import { getApiUser } from '@/lib/auth'
+import { runInBackground } from '@/lib/background'
 import { ensurePrimaryLocation } from '@/lib/examinations/auto-location'
 import { createExaminationWithNumber } from '@/lib/examinations/numbering'
 import { parseScheduledAt } from '@/lib/examinations/scheduled-at'
@@ -329,20 +330,26 @@ export async function POST(request: NextRequest) {
       }),
       (created) => created
     )
-    void deliverWebhook(auth.user!.tenantId!, 'examination.scheduled', {
-      examinationId: examination.id,
-      employeeId: examination.employeeId,
-      scheduledAt: examination.scheduledAt,
-    })
+    runInBackground(
+      () => deliverWebhook(auth.user!.tenantId!, 'examination.scheduled', {
+        examinationId: examination.id,
+        employeeId: examination.employeeId,
+        scheduledAt: examination.scheduledAt,
+      }),
+      'webhook examination.scheduled'
+    )
     return NextResponse.json({ examination }, { status: 201 })
   } catch (err) {
     console.error('[examinations/POST]', err)
-    void logSystemError({
-      tenantId: auth.user?.tenantId,
-      route: '/api/examinations',
-      method: 'POST',
-      error: err,
-    })
+    runInBackground(
+      () => logSystemError({
+        tenantId: auth.user?.tenantId,
+        route: '/api/examinations',
+        method: 'POST',
+        error: err,
+      }),
+      'system-error'
+    )
     return NextResponse.json({ error: 'internal_error' }, { status: 500 })
   }
 }

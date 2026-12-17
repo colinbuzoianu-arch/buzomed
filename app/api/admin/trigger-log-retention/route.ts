@@ -1,5 +1,6 @@
 import { type NextRequest, NextResponse } from 'next/server'
 import { requireRole } from '@/lib/auth'
+import { runInBackground } from '@/lib/background'
 import { finishCronRun, startCronRun } from '@/lib/cron/run-log'
 import { runRetention } from '@/lib/retention/run'
 import { logSystemError } from '@/lib/system-log/error-log'
@@ -36,12 +37,15 @@ export async function POST(request: NextRequest) {
       status: 'failed',
       errorMessage: (err as Error).message,
     })
-    void logSystemError({
-      route: '/api/admin/trigger-log-retention',
-      method: 'POST',
-      error: err,
-      context: { triggeredBy: 'super_admin_manual', dryRun },
-    })
+    runInBackground(
+      () => logSystemError({
+        route: '/api/admin/trigger-log-retention',
+        method: 'POST',
+        error: err,
+        context: { triggeredBy: 'super_admin_manual', dryRun },
+      }),
+      'system-error'
+    )
     return NextResponse.json({ error: 'internal_error' }, { status: 500 })
   }
 }

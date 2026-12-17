@@ -1,6 +1,7 @@
 import { type NextRequest, NextResponse } from 'next/server'
 import { getClientIp, writeAuditLog } from '@/lib/audit/log'
 import { getApiUser } from '@/lib/auth'
+import { runInBackground } from '@/lib/background'
 import { canWriteClinical } from '@/lib/permissions/tenant-data'
 import { prisma } from '@/lib/prisma'
 import { cancelRecallsFromRevokedExamination } from '@/lib/recalls/upsert-from-examination'
@@ -266,25 +267,35 @@ export async function POST(request: NextRequest, ctx: RouteContext) {
         ipAddress: getClientIp(request),
       })
     } catch (auditErr) {
-      void logSystemError({
-        tenantId: auth.user.tenantId,
-        route: '/api/examinations/[id]/revoke',
-        method: 'POST',
-        error: auditErr,
-        context: { examinationId: id, stage: 'audit_log' },
-      })
+      runInBackground(
+        () => logSystemError({
+          tenantId: auth.user.tenantId,
+          route: '/api/examinations/[id]/revoke',
+          method: 'POST',
+          error: auditErr,
+          context: { examinationId: id, stage: 'audit_log' },
+        }),
+        'system-error'
+      )
     }
 
-    void deliverWebhook(auth.user.tenantId, 'examination.revoked', {
-      examinationId: id,
-      examinationNumber: updated.examinationNumber,
-      employeeId: updated.employeeId,
-      employeeName: `${existing.employee.firstName} ${existing.employee.lastName}`,
-      signedVerdict: updated.verdict,
-      revokedAt: updated.revokedAt,
-      revocationReason: updated.revocationReason,
-      supersededByExaminationId: updated.supersededByExaminationId,
-    })
+    // Read out of `auth.user` eagerly: the background task runs after this
+    // handler has returned, and the tenantId narrowing from the guard above
+    // does not survive into the closure.
+    const webhookTenantId = auth.user.tenantId
+    runInBackground(
+      () => deliverWebhook(webhookTenantId, 'examination.revoked', {
+        examinationId: id,
+        examinationNumber: updated.examinationNumber,
+        employeeId: updated.employeeId,
+        employeeName: `${existing.employee.firstName} ${existing.employee.lastName}`,
+        signedVerdict: updated.verdict,
+        revokedAt: updated.revokedAt,
+        revocationReason: updated.revocationReason,
+        supersededByExaminationId: updated.supersededByExaminationId,
+      }),
+      'webhook examination.revoked'
+    )
 
     return NextResponse.json({
       examination: updated,
@@ -300,13 +311,16 @@ export async function POST(request: NextRequest, ctx: RouteContext) {
         { status: 409 }
       )
     }
-    void logSystemError({
-      tenantId: auth.user.tenantId,
-      route: '/api/examinations/[id]/revoke',
-      method: 'POST',
-      error: err,
-      context: { examinationId: id },
-    })
+    runInBackground(
+      () => logSystemError({
+        tenantId: auth.user.tenantId,
+        route: '/api/examinations/[id]/revoke',
+        method: 'POST',
+        error: err,
+        context: { examinationId: id },
+      }),
+      'system-error'
+    )
     return NextResponse.json({ error: 'internal_error' }, { status: 500 })
   }
 }

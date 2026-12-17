@@ -10,6 +10,7 @@ import { resolveExaminationDate } from '@/lib/examinations/examined-at'
 import { buildClinicalSheetFields } from '@/lib/examinations/clinical-exam'
 import { buildDosarFields } from '@/lib/examinations/dosar-medical'
 import { buildFisaAptitudineFields } from '@/lib/examinations/fisa-aptitudine-official'
+import { runInBackground } from '@/lib/background'
 
 interface RouteContext {
   params: Promise<{ id: string; docKey: string }>
@@ -85,17 +86,20 @@ export async function GET(_req: NextRequest, ctx: RouteContext) {
   // a document and when.
   if (cnp.decrypted) {
     const { ipAddress, userAgent } = getRequestMeta(_req)
-    void writeAuditLog({
-      tenantId: auth.user.tenantId,
-      userId: auth.user.id,
-      action: 'read',
-      entityType: 'employee',
-      entityId: examination.employee.id,
-      entitySummary: `${examination.employee.lastName} ${examination.employee.firstName}`,
-      changes: { cnpDecrypted: true, document: docKey },
-      ipAddress,
-      userAgent,
-    })
+    runInBackground(
+      () => writeAuditLog({
+        tenantId: auth.user.tenantId,
+        userId: auth.user.id,
+        action: 'read',
+        entityType: 'employee',
+        entityId: examination.employee.id,
+        entitySummary: `${examination.employee.lastName} ${examination.employee.firstName}`,
+        changes: { cnpDecrypted: true, document: docKey },
+        ipAddress,
+        userAgent,
+      }),
+      'audit read employee'
+    )
   }
 
   const vs = (examination.vitalSigns ?? {}) as Record<string, unknown>

@@ -4,6 +4,7 @@ import { getApiUserFromKey } from '@/lib/api-keys/auth'
 import { checkApiRateLimit } from '@/lib/api-keys/rate-limit'
 import { deliverWebhook } from '@/lib/webhooks/deliver'
 import { logSystemError } from '@/lib/system-log/error-log'
+import { runInBackground } from '@/lib/background'
 
 // Fields that are never writable through the public API — clinical data,
 // system fields, and PII that requires elevated internal permissions.
@@ -241,17 +242,23 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   const updated = await buildEmployeeResponse(id, tenantId)
   if (!updated) return NextResponse.json({ error: 'not_found' }, { status: 404, headers: rlHeaders })
 
-  void deliverWebhook(tenantId, 'employee.updated', updated as Record<string, unknown>)
+  runInBackground(
+    () => deliverWebhook(tenantId, 'employee.updated', updated as Record<string, unknown>),
+    'webhook employee.updated'
+  )
 
   return NextResponse.json(updated, { headers: rlHeaders })
   } catch (err) {
-    void logSystemError({
-      tenantId,
-      route: '/api/v1/employees/[id]',
-      method: 'PATCH',
-      error: err,
-      context: { employeeId: id },
-    })
+    runInBackground(
+      () => logSystemError({
+        tenantId,
+        route: '/api/v1/employees/[id]',
+        method: 'PATCH',
+        error: err,
+        context: { employeeId: id },
+      }),
+      'system-error'
+    )
     return NextResponse.json({ error: 'internal_error' }, { status: 500, headers: rlHeaders })
   }
 }

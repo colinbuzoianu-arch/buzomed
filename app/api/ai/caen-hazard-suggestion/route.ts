@@ -4,6 +4,7 @@ import { canWriteAdministrative } from '@/lib/permissions/tenant-data'
 import { checkAiRateLimit } from '@/lib/ai/rate-limit'
 import Anthropic from '@anthropic-ai/sdk'
 import { logAiUsage } from '@/lib/ai/usage-log'
+import { runInBackground } from '@/lib/background'
 
 // Valid hazard keys from the RiskProfile schema — sent to the model so it
 // can only return keys that exist in our data model.
@@ -100,16 +101,23 @@ Reguli obligatorii:
       aiError = (err as Error).message
       throw err
     } finally {
-      void logAiUsage({
-        tenantId: auth.user.tenantId,
-        userId: auth.user.id,
-        route: '/api/ai/caen-hazard-suggestion',
-        model: MODEL,
-        usage: aiMessage?.usage ?? null,
-        durationMs: Date.now() - start,
-        success: aiSuccess,
-        errorMessage: aiError,
-      })
+      // `start` is read eagerly here, not inside the background task: the task
+      // runs after the response has been sent, so Date.now() there would report
+      // the response latency plus the background delay instead of the AI call.
+      const durationMs = Date.now() - start
+      runInBackground(
+        () => logAiUsage({
+          tenantId: auth.user.tenantId,
+          userId: auth.user.id,
+          route: '/api/ai/caen-hazard-suggestion',
+          model: MODEL,
+          usage: aiMessage?.usage ?? null,
+          durationMs,
+          success: aiSuccess,
+          errorMessage: aiError,
+        }),
+        'ai-usage'
+      )
     }
     const message = aiMessage
 

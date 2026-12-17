@@ -1,4 +1,5 @@
 import { type NextRequest, NextResponse } from 'next/server'
+import { runInBackground } from '@/lib/background'
 import { finishCronRun, startCronRun } from '@/lib/cron/run-log'
 import { prisma } from '@/lib/prisma'
 import { logSystemError } from '@/lib/system-log/error-log'
@@ -32,11 +33,14 @@ async function handleCleanup(request: NextRequest): Promise<NextResponse> {
     return NextResponse.json({ deleted: count })
   } catch (err) {
     await finishCronRun(runId, { status: 'failed', errorMessage: (err as Error).message })
-    void logSystemError({
-      route: '/api/admin/cleanup-slow-queries',
-      method: request.method,
-      error: err,
-    })
+    runInBackground(
+      () => logSystemError({
+        route: '/api/admin/cleanup-slow-queries',
+        method: request.method,
+        error: err,
+      }),
+      'system-error'
+    )
     return NextResponse.json({ error: 'internal_error' }, { status: 500 })
   }
 }

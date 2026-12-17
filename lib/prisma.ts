@@ -1,5 +1,12 @@
 import { type Prisma, PrismaClient } from '@prisma/client'
-import { extractModel, extractOperation, persistSlowQuery, redactQuery } from '@/lib/slow-query-log'
+import { runInBackground } from '@/lib/background'
+import {
+  extractModel,
+  extractOperation,
+  isNoiseQuery,
+  persistSlowQuery,
+  redactQuery,
+} from '@/lib/slow-query-log'
 
 /**
  * STATUS NOTE (end of session 3, 2026-05-10):
@@ -78,7 +85,9 @@ declare global {
 // SLOW_QUERY_THRESHOLD_MS to slow_query_logs (see lib/slow-query-log.ts).
 // Persistence is fire-and-forget: the app never awaits it, so a slow
 // INSERT into slow_query_logs itself cannot slow down the request that
-// triggered it.
+// triggered it. It goes through runInBackground (lib/background.ts) so
+// the serverless function stays alive until the INSERT completes instead
+// of being frozen mid-write.
 // -----------------------------------------------------------------------------
 
 const SLOW_QUERY_LOG_ENABLED = process.env.SLOW_QUERY_LOG_ENABLED === 'true'
@@ -95,13 +104,26 @@ function makePrismaClient(): PrismaClient {
     })
     client.$on('query', (e: Prisma.QueryEvent) => {
       if (e.duration < SLOW_QUERY_THRESHOLD_MS) return
-      // Fire and forget — persistSlowQuery swallows its own errors.
-      void persistSlowQuery({
-        queryText: redactQuery(e.query),
-        durationMs: e.duration,
-        model: extractModel(e.query),
-        operation: extractOperation(e.query),
-      })
+      // BEGIN / COMMIT / DEALLOCATE ALL / SELECT 1 measure connection and
+      // pool-wait time (and, on Vercel, frozen-function time), not query
+      // cost. Logging them only buries the real findings.
+      if (isNoiseQuery(e.query)) return
+      // Runs after the response is sent, but with the function kept alive —
+      // a bare `void` here is what produced the multi-minute "durations".
+      // This hook can also fire outside a request scope (scripts, module
+      // load); runInBackground falls back to immediate execution there.
+      // persistSlowQuery uses its own uninstrumented client, so logging the
+      // INSERT cannot loop.
+      runInBackground(
+        () =>
+          persistSlowQuery({
+            queryText: redactQuery(e.query),
+            durationMs: e.duration,
+            model: extractModel(e.query),
+            operation: extractOperation(e.query),
+          }),
+        'slow-query'
+      )
     })
     return client
   }

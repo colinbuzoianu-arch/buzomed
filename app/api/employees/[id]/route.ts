@@ -19,6 +19,7 @@ import {
 import { hashCnp } from '@/lib/crypto/cnp-hash'
 import { validateCnp, cnpReasonToIssue, maskCnp } from '@/lib/crypto/cnp-validation'
 import { getOrCreateTenantCnpSalt } from '@/lib/crypto/tenant-salt'
+import { runInBackground } from '@/lib/background'
 
 interface RouteContext {
   params: Promise<{ id: string }>
@@ -443,7 +444,14 @@ export async function PATCH(request: NextRequest, ctx: RouteContext) {
     },
   })
 
-  void deliverEmployeeUpdatedWebhook(id, auth.user.tenantId)
+  // Read out of `auth.user` eagerly: the background task runs after this
+  // handler has returned, and the tenantId narrowing from the guard above
+  // does not survive into the closure.
+  const webhookTenantId = auth.user.tenantId
+  runInBackground(
+    () => deliverEmployeeUpdatedWebhook(id, webhookTenantId),
+    'webhook employee.updated'
+  )
 
   return NextResponse.json({ employee })
 }

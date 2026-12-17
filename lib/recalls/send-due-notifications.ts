@@ -2,6 +2,7 @@ import { prisma } from '@/lib/prisma'
 import { sendEmail } from '@/lib/email'
 import { deliverWebhook } from '@/lib/webhooks/deliver'
 import { logSystemError } from '@/lib/system-log/error-log'
+import { runInBackground } from '@/lib/background'
 
 export async function sendDueRecallNotifications(): Promise<{ sent: number; skipped: number }> {
   const now = new Date()
@@ -150,21 +151,27 @@ export async function sendDueRecallNotifications(): Promise<{ sent: number; skip
         },
       })
       for (const recall of recalls.filter(r => group.recallIds.includes(r.id))) {
-        void deliverWebhook(recall.tenantId, 'recall.due_soon', {
-          recallId: recall.id,
-          employeeId: recall.employeeId,
-          dueDate: recall.dueDate,
-        })
+        runInBackground(
+          () => deliverWebhook(recall.tenantId, 'recall.due_soon', {
+            recallId: recall.id,
+            employeeId: recall.employeeId,
+            dueDate: recall.dueDate,
+          }),
+          'webhook recall.due_soon'
+        )
       }
       sent++
     } else {
       console.error('[recall-notifications] failed to send to', group.emailTo, result.error)
-      void logSystemError({
-        route: 'recall-notifications',
-        method: 'INTERNAL',
-        error: new Error(result.error ?? 'send_failed'),
-        context: { companyId: group.companyId, recallCount: group.recallIds.length },
-      })
+      runInBackground(
+        () => logSystemError({
+          route: 'recall-notifications',
+          method: 'INTERNAL',
+          error: new Error(result.error ?? 'send_failed'),
+          context: { companyId: group.companyId, recallCount: group.recallIds.length },
+        }),
+        'system-error'
+      )
     }
   }
 
